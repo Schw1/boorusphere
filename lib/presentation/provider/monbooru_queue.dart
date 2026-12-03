@@ -73,6 +73,9 @@ class MonbooruSendReport {
   /// Queued, but the result is unknown (token without `read` scope, or the
   /// job did not finish in time).
   final bool unconfirmed;
+
+  /// Sending failed, or monloader could not add the post.
+  bool get isFailure => error != null || outcome == MonbooruOutcome.failed;
 }
 
 /// Summary of a batch send.

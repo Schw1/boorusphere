@@ -274,22 +274,17 @@ class PostMonbooruButton extends HookConsumerWidget {
                 return;
               }
               if (!context.mounted) return;
-              final messenger = ScaffoldMessenger.of(context);
-              final error = await queue.send(
+              // The icon shows how the send went, and the Monbooru history
+              // keeps every result; only a failure gets a banner, so paging
+              // through posts after sending isn't covered by one.
+              await queue.send(
                 post,
                 onReport: (report) {
-                  showRootSnackBar((c) => report.describe(c));
+                  if (report.isFailure) {
+                    showRootSnackBar((c) => report.describe(c));
+                  }
                 },
               );
-              if (!context.mounted) return;
-              messenger
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text(error?.describe(context) ?? t.sent),
-                    duration: const Duration(seconds: 3),
-                  ),
-                );
             },
     );
   }

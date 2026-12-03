@@ -173,6 +173,25 @@ void main() {
     });
   });
 
+  group('MonbooruSendReport', () {
+    test('only a failed send or a failed job is a failure', () {
+      const notConfigured = MonbooruError(MonbooruErrorKind.notConfigured);
+      expect(const MonbooruSendReport(error: notConfigured).isFailure, true);
+      expect(
+        const MonbooruSendReport(outcome: MonbooruOutcome.failed).isFailure,
+        true,
+      );
+      for (final outcome in [
+        MonbooruOutcome.added,
+        MonbooruOutcome.duplicate,
+        MonbooruOutcome.skipped,
+      ]) {
+        expect(MonbooruSendReport(outcome: outcome).isFailure, false);
+      }
+      expect(const MonbooruSendReport(unconfirmed: true).isFailure, false);
+    });
+  });
+
   group('MonbooruQueue', () {
     MonbooruQueue queue({
       Future<MonbooruSendResult> Function(Post)? sender,
