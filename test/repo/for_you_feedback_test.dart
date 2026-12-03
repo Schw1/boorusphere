@@ -48,6 +48,7 @@ void main() {
     expect(feedback.changes.value, greaterThan(changes));
     expect(feedback.hiddenKeys, {'1-Danbooru', '2-Danbooru'});
     expect(feedback.taste().disliked, {'cat_ears': 2, 'hat': 1});
+    expect(feedback.taste().dislikedPosts, 2);
 
     final old = DateTime(2020);
     await feedback.hide([
@@ -55,6 +56,8 @@ void main() {
     ], now: old);
     expect(feedback.hiddenCount, ForYouFeedback.hiddenLimit);
     expect(feedback.hiddenKeys, containsAll(['1-Danbooru', '2-Danbooru']));
+    // posts without tags count for nothing
+    expect(feedback.taste().dislikedPosts, 2);
 
     await feedback.clearHidden();
     expect(feedback.hiddenKeys, isEmpty);

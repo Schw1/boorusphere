@@ -420,7 +420,7 @@
   "for_you": {
     "title": "For you",
     "refresh": "Other tags",
-    "no_interests": "Favorite a few posts or send some to Monbooru: the feed learns from their tags what you like.",
+    "no_interests": "Favorite a few posts, send some to Monbooru or add your Monbooru as a server: the feed learns what you like from their tags.",
     "nothing_found": "Nothing found for the picked tags. Pull down or tap refresh for other ones.",
     "servers": "Servers",
     "all_servers": "All servers",
@@ -451,7 +451,24 @@
     "order": "Order",
     "order_newest": "Newest first",
     "order_random": "Random",
-    "order_mixed": "Mixed"
+    "order_mixed": "Mixed",
+    "learned_from": {
+      "one": "Learned from ${n} post",
+      "other": "Learned from ${n} posts"
+    },
+    "learned_favorites": {
+      "one": "${n} favorite",
+      "other": "${n} favorites"
+    },
+    "learned_sent": "${n} sent to Monbooru",
+    "learned_library": "${n} from your Monbooru library",
+    "learned_liked": "${n} with a thumbs up",
+    "suspects": "Often in your thumbs down",
+    "suspects_desc": "In several posts you weren't interested in, but hardly in what you like: probably why. They aren't suggested as new tags.",
+    "suspect_count": {
+      "one": "In ${n} post marked as not interesting",
+      "other": "In ${n} posts marked as not interesting"
+    }
   },
   "relations": {
     "title": "Related posts",

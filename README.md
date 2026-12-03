@@ -55,7 +55,7 @@ From the original app:
 Added in this fork:
 
 **Browsing**
-- **For you**: a feed of posts for the tags you like, learned from your favorites and what you sent to Monbooru; ask for more, less or none of a tag, give posts a thumbs up or down, choose newest, random or mixed order, and it mixes in new tags it discovers
+- **For you**: a feed of posts for the tags you like, learned from your favorites, what you sent to Monbooru and your Monbooru library; ask for more, less or none of a tag, give posts a thumbs up or down, choose newest, random or mixed order, and it mixes in new tags it discovers
 - **Saved searches** with a count of new posts since you last opened them
 - **Related posts**: parent post, other versions, child posts and pools in the post details
 - **Sort button** (score, favorites, oldest, …) and a **random order** toggle, per booru type

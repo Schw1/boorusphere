@@ -3,27 +3,30 @@ import 'dart:math';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 
 /// What the user told the feed: tags they want more of ([more]), less of
-/// ([less]) or never ([never]), and the tags of posts they marked as not
-/// interesting ([disliked], by how many of those posts have each).
+/// ([less]) or never ([never]), and the tags of the [dislikedPosts] posts
+/// they marked as not interesting ([disliked], by how many of those posts
+/// have each).
 class ForYouTaste {
   const ForYouTaste({
     this.more = const {},
     this.less = const {},
     this.never = const {},
     this.disliked = const {},
+    this.dislikedPosts = 0,
   });
 
   final Set<String> more;
   final Set<String> less;
   final Set<String> never;
   final Map<String, int> disliked;
+  final int dislikedPosts;
 
   static const none = ForYouTaste();
 }
 
 /// The "For you" feed: which tags interest the user, judged by the posts
-/// they favorited or sent to Monbooru, and how the searches for them are
-/// mixed into one feed.
+/// they like (favorites, sent to Monbooru, in their Monbooru library, a
+/// thumbs up), and how the searches for them are mixed into one feed.
 class ForYou {
   ForYou._();
 
@@ -103,20 +106,9 @@ class ForYou {
   /// How much a tag the user wants less of still counts.
   static const lessFactor = 0.25;
 
-  /// Tags with their weight, most first: how many of [posts] have them.
-  /// [blocked] tags are left out.
-  ///
-  /// The [taste] adjusts that: each post marked as not interesting takes
-  /// one off its tags, [ForYouTaste.never] tags are left out,
-  /// [ForYouTaste.less] tags count [lessFactor] as much, and
-  /// [ForYouTaste.more] tags [moreFactor] times as much, but at least as
-  /// much as the user's [_moreReference]th most common tag (also when no
-  /// post has them, e.g. a discovered tag).
-  static List<(String, double)> interests(
-    Iterable<Post> posts, {
-    Set<String> blocked = const {},
-    ForYouTaste taste = ForYouTaste.none,
-  }) {
+  /// How often each tag is in [posts] (each post once), and how many
+  /// posts that is.
+  static ({Map<String, int> counts, int total}) _count(Iterable<Post> posts) {
     final unique = {for (final post in posts) keyOf(post): post}.values;
     final counts = <String, int>{};
     for (final post in unique) {
@@ -124,20 +116,41 @@ class ForYou {
         counts[tag] = (counts[tag] ?? 0) + 1;
       }
     }
-    final total = unique.length;
+    return (counts: counts, total: unique.length);
+  }
+
+  /// Tags with their weight, most first: how many of [posts] have them.
+  /// [blocked] tags are left out.
+  ///
+  /// The [taste] adjusts that. Posts marked as not interesting count
+  /// against their tags in proportion: a tag in `n` liked and `d` such
+  /// posts weighs `n × n / (n + d)`, so it gets rarer the more often it
+  /// comes with posts the user doesn't want, but a thumbs down or two
+  /// don't throw out a tag of just a few liked posts (only "never" does).
+  /// [ForYouTaste.never] tags are left out, [ForYouTaste.less] tags count
+  /// [lessFactor] as much, and [ForYouTaste.more] tags [moreFactor] times
+  /// as much, but at least as much as the user's [_moreReference]th most
+  /// common tag (also when no post has them, e.g. a discovered tag).
+  static List<(String, double)> interests(
+    Iterable<Post> posts, {
+    Set<String> blocked = const {},
+    ForYouTaste taste = ForYouTaste.none,
+  }) {
+    final (:counts, :total) = _count(posts);
     bool skipped(String tag) =>
         blocked.contains(tag) ||
         taste.never.contains(tag) ||
         taste.more.contains(tag);
     final result = <(String, double)>[];
     for (final MapEntry(:key, :value) in counts.entries) {
-      final count = value - (taste.disliked[key] ?? 0);
-      if (count >= minCount &&
-          !skipped(key) &&
-          !(total >= _commonSample && value > total * _commonShare)) {
-        final less = taste.less.contains(key);
-        result.add((key, less ? count * lessFactor : count.toDouble()));
+      if (value < minCount ||
+          skipped(key) ||
+          (total >= _commonSample && value > total * _commonShare)) {
+        continue;
       }
+      final weight = value * value / (value + (taste.disliked[key] ?? 0));
+      final less = taste.less.contains(key);
+      result.add((key, less ? weight * lessFactor : weight));
     }
     result.sort(_byWeight);
     final reference = result.length >= _moreReference
@@ -148,6 +161,42 @@ class ForYou {
       final count = max(counts[tag] ?? 0, minCount);
       result.add((tag, max(count * moreFactor, reference).toDouble()));
     }
+    return result..sort(_byWeight);
+  }
+
+  /// A tag in this many posts marked as not interesting can be why.
+  static const suspectMin = 3;
+
+  /// How many times as often a suspect is in posts marked as not
+  /// interesting as in posts the user likes, at least.
+  static const _suspectRatio = 4;
+
+  /// Tags that are probably why the user marked posts as not interesting:
+  /// in at least [suspectMin] of them, but hardly in what they like
+  /// ([posts]: in at most a [_suspectRatio]th as many), most first. Tags in
+  /// most of those posts (with enough of them) are too general to be the
+  /// reason, and tags the user already chose more, less or never for or
+  /// [blocked] aren't suspects. The feed doesn't discover them, and offers
+  /// them for less or never.
+  static List<(String, int)> suspects(
+    Iterable<Post> posts, {
+    ForYouTaste taste = ForYouTaste.none,
+    Set<String> blocked = const {},
+  }) {
+    final counts = _count(posts).counts;
+    final total = taste.dislikedPosts;
+    final result = [
+      for (final MapEntry(:key, :value) in taste.disliked.entries)
+        if (value >= suspectMin &&
+            (counts[key] ?? 0) * _suspectRatio <= value &&
+            !(total >= _commonSample && value > total * _commonShare) &&
+            !ignored.contains(key) &&
+            !blocked.contains(key) &&
+            !taste.more.contains(key) &&
+            !taste.less.contains(key) &&
+            !taste.never.contains(key))
+          (key, value),
+    ];
     return result..sort(_byWeight);
   }
 

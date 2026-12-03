@@ -1,10 +1,14 @@
 import 'dart:io';
 
+import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/data/repository/booru/parser/monbooru_json_parser.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
+import 'package:boorusphere/domain/repository/imageboards_repo.dart';
+import 'package:boorusphere/presentation/provider/booru/suggestion_state.dart';
 import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
 import 'package:boorusphere/presentation/provider/monbooru_history.dart';
 import 'package:boorusphere/presentation/provider/monbooru_queue.dart';
@@ -33,6 +37,40 @@ class _Servers extends ServerState {
 }
 
 class _Box extends Mock implements Box<String> {}
+
+const _monbooru = Server(
+  id: 'Monbooru',
+  homepage: 'https://m.example.org',
+  searchParserId: MonbooruJsonParser.parserId,
+);
+
+class _ServersWithMonbooru extends ServerState {
+  @override
+  Iterable<Server> build() => const [_server, _monbooru];
+}
+
+/// Monbooru: a library of six cat girls, at random; boorus: nothing.
+class _LibraryRepo implements ImageboardRepo {
+  _LibraryRepo(this.server);
+
+  @override
+  final Server server;
+
+  final pages = <PageOption>[];
+
+  @override
+  Future<Set<Suggestion>> getSuggestion(String word) async => const {};
+
+  @override
+  Future<Set<Post>> getPage(PageOption option, int index) async {
+    if (server.id != _monbooru.id || index > 0) return const {};
+    pages.add(option);
+    return {
+      for (var id = 1; id <= 6; id++)
+        Post(id: id, serverId: _monbooru.id, tags: const ['cat_girl']),
+    };
+  }
+}
 
 class _NoFavorites extends FavoritePostState {
   @override
@@ -161,6 +199,10 @@ void main() {
       await feedback.setTag('glasses', ForYouTagChoice.less);
       await feedback.setTag('scarf', ForYouTagChoice.never);
       await feedback.hide(const [Post(id: 1, serverId: 'Danbooru')]);
+      await feedback.hide([
+        for (var id = 10; id < 13; id++)
+          Post(id: id, serverId: 'Danbooru', tags: const ['muscular']),
+      ]);
       await feedback.like(const Post(id: 2, serverId: 'Danbooru'));
     });
 
@@ -203,9 +245,68 @@ void main() {
       expect(inSheet('glasses'), findsOneWidget);
       expect(inSheet('Never shown'), findsOneWidget);
       expect(inSheet('scarf'), findsOneWidget);
+      expect(inSheet('Learned from 1 post'), findsOneWidget);
+      expect(inSheet('1 with a thumbs up'), findsOneWidget);
+      // further down the sheet
+      Future<void> scrollTo(Finder finder) => tester.scrollUntilVisible(
+        finder,
+        100,
+        scrollable: find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      // in three posts with a thumbs down, in none that is liked
+      await scrollTo(inSheet('muscular'));
+      expect(inSheet('Often in your thumbs down'), findsOneWidget);
+      expect(inSheet('In 3 posts marked as not interesting'), findsOneWidget);
+      await scrollTo(inSheet('4 posts marked as not interesting'));
       expect(inSheet('1 post with a thumbs up'), findsOneWidget);
-      expect(inSheet('1 post marked as not interesting'), findsOneWidget);
       expect(inSheet('Show again'), findsOneWidget);
+    });
+
+    testWidgets('the Monbooru library counts like favorites', (tester) async {
+      final history = _Box();
+      when(() => history.values).thenReturn(const []);
+      final repos = <String, _LibraryRepo>{};
+      await pumpScreen(
+        tester,
+        const ForYouPage(session: SearchSession(serverId: 'Danbooru')),
+        overrides: [
+          serverStateProvider.overrideWith(_ServersWithMonbooru.new),
+          imageboardRepoProvider.overrideWith(
+            (ref, server) =>
+                repos.putIfAbsent(server.id, () => _LibraryRepo(server)),
+          ),
+          envRepoProvider.overrideWithValue(FakeEnvRepo()),
+          settingsRepoProvider.overrideWithValue(FakeSettingsRepo()),
+          favoritePostStateProvider.overrideWith(_NoFavorites.new),
+          tagsBlockerStateProvider.overrideWith(_NoBlockedTags.new),
+          monbooruHistoryStoreProvider.overrideWithValue(
+            MonbooruHistory(history),
+          ),
+          forYouFeedbackStoreProvider.overrideWithValue(feedback),
+        ],
+      );
+      await tester.pump();
+
+      // a random sample of the library, its tags searched on the booru
+      final asked = repos[_monbooru.id]!.pages;
+      expect(asked, isNotEmpty);
+      expect(asked.every((it) => it.random && it.query.isEmpty), isTrue);
+      expect(find.text('cat_girl'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Your feedback'));
+      await tester.pumpAndSettle();
+      Finder inSheet(String text) => find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text(text),
+      );
+      expect(inSheet('Learned from 7 posts'), findsOneWidget);
+      expect(
+        inSheet('6 from your Monbooru library · 1 with a thumbs up'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the thumbs in a post show and change its rating', (

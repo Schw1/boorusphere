@@ -107,15 +107,58 @@ void main() {
           ]),
       ];
 
-      test('not interested posts count against their tags', () {
+      test('not interested posts count against their tags in proportion', () {
         final interests = ForYou.interests(
           posts,
           taste: const ForYouTaste(
             disliked: {'cat_ears': 2, 'hat': 1, 'scarf': 2},
+            dislikedPosts: 2,
           ),
         );
-        // scarf is gone
-        expect(interests, [('cat_ears', 3.0), ('glasses', 3.0), ('hat', 1.0)]);
+        // n liked, d not: n × n / (n + d)
+        expect(interests.map((it) => it.$1), [
+          'cat_ears',
+          'glasses',
+          'hat',
+          'scarf',
+        ]);
+        expect(interests[0].$2, closeTo(25 / 7, 1e-9));
+        expect(interests[1].$2, 3.0);
+        expect(interests[2].$2, closeTo(4 / 3, 1e-9));
+        // two liked, two thumbs down: still there, at half
+        expect(interests[3].$2, 1.0);
+      });
+
+      test('suspects: often in thumbs down, hardly in what is liked', () {
+        final liked = [
+          for (var i = 0; i < 10; i++)
+            _post(i, [
+              'cat_ears',
+              if (i == 0) 'muscular',
+              if (i < 5) 'glasses',
+            ]),
+        ];
+        final suspects = ForYou.suspects(
+          liked,
+          blocked: {'blocked'},
+          taste: const ForYouTaste(
+            less: {'hat'},
+            disliked: {
+              'muscular': 4,
+              'gore': 3,
+              'glasses': 6,
+              'rare': 2,
+              'everywhere': 9,
+              'hat': 5,
+              'blocked': 5,
+            },
+            dislikedPosts: 10,
+          ),
+        );
+        // glasses is liked too often, rare is too rare, everywhere too
+        // general, hat already less, blocked blocked
+        expect(suspects, [('muscular', 4), ('gore', 3)]);
+        expect(ForYou.suspects(liked), isEmpty);
       });
 
       test('more counts more, less counts less, never not at all', () {

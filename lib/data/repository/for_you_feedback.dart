@@ -231,7 +231,11 @@ class ForYouFeedback {
   /// Everything the feed takes into account, as one [ForYouTaste].
   ForYouTaste taste() {
     final disliked = <String, int>{};
+    var dislikedPosts = 0;
     for (final entry in _hiddenEntries()) {
+      // a broken entry has no tags: it counts for nothing
+      if (entry.tags.isEmpty) continue;
+      dislikedPosts++;
       for (final tag in entry.tags) {
         disliked[tag] = (disliked[tag] ?? 0) + 1;
       }
@@ -241,6 +245,7 @@ class ForYouFeedback {
       less: tagsWith(ForYouTagChoice.less).toSet(),
       never: tagsWith(ForYouTagChoice.never).toSet(),
       disliked: disliked,
+      dislikedPosts: dislikedPosts,
     );
   }
 

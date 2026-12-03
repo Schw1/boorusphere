@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:auto_route/auto_route.dart';
@@ -56,9 +57,42 @@ class _Query {
   bool done = false;
 }
 
+/// What the feed learns from: posts the user likes, by where they come
+/// from.
+class _Basis {
+  const _Basis({
+    this.favorites = const [],
+    this.sent = const [],
+    this.library = const [],
+    this.liked = const [],
+  });
+
+  static const none = _Basis();
+
+  final List<Post> favorites;
+
+  /// Sent to Monbooru from the app.
+  final List<Post> sent;
+
+  /// A sample of the Monbooru library.
+  final List<Post> library;
+
+  /// With a thumbs up.
+  final List<Post> liked;
+
+  List<Post> get all => [...favorites, ...sent, ...library, ...liked];
+
+  _Basis where(bool Function(Post) test) => _Basis(
+    favorites: favorites.where(test).toList(),
+    sent: sent.where(test).toList(),
+    library: library.where(test).toList(),
+    liked: liked.where(test).toList(),
+  );
+}
+
 /// Posts of the current server for the tags the user is into, taken from
-/// their favorites, what they sent to Monbooru and what they gave a thumbs
-/// up. Each refresh picks a few of those tags anew, plus one the feed
+/// their favorites, what they sent to Monbooru, their Monbooru library and
+/// what they gave a thumbs up. Each refresh picks a few of those tags anew, plus one the feed
 /// discovers among their results. The user can ask for more, less or none
 /// of a tag and hide posts.
 @RoutePage()
@@ -79,6 +113,22 @@ class ForYouPage extends HookConsumerWidget {
 
   /// Discovered tags searched besides the picked ones: about one in five.
   static int _discoverCount(int picked) => (picked / 4).ceil();
+
+  /// A random sample of this many posts of the user's Monbooru library
+  /// counts like favorites: what they keep there is what they like. It's
+  /// fetched in pages of [_libraryPage].
+  static const _librarySize = 300;
+  static const _libraryPage = 100;
+
+  /// The sample is kept this long, so a refresh doesn't fetch it again; a
+  /// failed fetch is tried again after [_libraryRetry], and the feed waits
+  /// at most [_libraryTimeout] for it.
+  static const _libraryKeep = Duration(minutes: 30);
+  static const _libraryRetry = Duration(minutes: 5);
+  static const _libraryTimeout = Duration(seconds: 10);
+
+  /// The last sample, for the Monbooru servers it was taken from.
+  static ({String servers, DateTime at, bool ok, List<Post> posts})? _library;
 
   /// Boorus for "all servers": not nhentai (other tags) and not Monbooru
   /// (what's there is already saved).
@@ -103,6 +153,11 @@ class ForYouPage extends HookConsumerWidget {
     final error = useState(false);
     final noInterests = useState(false);
     final lastPicked = useRef<Set<String>>({});
+    // what the feed learned from, for the feedback sheet
+    final basis = useRef<_Basis>(_Basis.none);
+    // md5 of posts the user already has in Monbooru (that the feed knows
+    // of): left out of the feed
+    final owned = useRef<Set<String>>({});
     final lastDiscovered = useRef<Set<String>>({});
     final random = useMemoized(Random.new);
     final feedback = ref.watch(forYouFeedbackStoreProvider);
@@ -123,18 +178,84 @@ class ForYouPage extends HookConsumerWidget {
         .map((it) => it.name)
         .toSet();
 
-    Future<List<Post>> source() async {
-      final history = await ref.read(monbooruHistoryStoreProvider).all();
-      return [
-        ...ref.read(favoritePostStateProvider),
-        for (final entry in history) entry.post,
-        ...feedback.likedPosts(),
-      ];
-    }
-
     bool isNhentaiPost(Post post) {
       final s = servers.findById(post.serverId);
       return s != null && NhentaiJsonParser.isNhentai(s);
+    }
+
+    bool isMonbooruPost(Post post) {
+      final s = servers.findById(post.serverId);
+      return s != null && MonbooruJsonParser.isMonbooru(s);
+    }
+
+    /// A random sample of the Monbooru library, kept for a while.
+    Future<List<Post>> library() async {
+      final monbooru = servers.where(MonbooruJsonParser.isMonbooru).toList();
+      if (monbooru.isEmpty) return const [];
+      final key = [for (final it in monbooru) it.id].join('\n');
+      final cached = _library;
+      if (cached != null && cached.servers == key) {
+        final age = DateTime.now().difference(cached.at);
+        if (age < (cached.ok ? _libraryKeep : _libraryRetry)) {
+          return cached.posts;
+        }
+      }
+      final settings = ref.read(serverSettingStateProvider);
+      final pages = max(
+        1,
+        (_librarySize / _libraryPage / monbooru.length).ceil(),
+      );
+      // one seed for all pages, so they don't repeat each other
+      final seed = 1 + random.nextInt(0x7ffffffe);
+      Future<List<Post>?> page(Server server, int n) async {
+        try {
+          return (await ref
+                  .read(imageboardRepoProvider(server))
+                  .getPage(
+                    PageOption(
+                      limit: _libraryPage,
+                      searchRating: settings.searchRating,
+                      random: true,
+                      seed: seed,
+                    ),
+                    n,
+                  ))
+              .toList();
+        } catch (_) {
+          return null;
+        }
+      }
+
+      List<List<Post>?>? fetched;
+      try {
+        fetched = await Future.wait([
+          for (final server in monbooru)
+            for (var n = 0; n < pages; n++) page(server, n),
+        ]).timeout(_libraryTimeout);
+      } on TimeoutException {
+        fetched = null;
+      }
+      final ok = fetched != null && fetched.any((it) => it != null);
+      final posts = [...?fetched?.expand((it) => it ?? const <Post>[])];
+      _library = (
+        servers: key,
+        at: DateTime.now(),
+        ok: ok,
+        // Monbooru not reachable: the last sample, if there is one
+        posts: ok ? posts : cached?.posts ?? const [],
+      );
+      return _library!.posts;
+    }
+
+    /// What the feed learns from, each source on its own.
+    Future<_Basis> source() async {
+      final history = await ref.read(monbooruHistoryStoreProvider).all();
+      return _Basis(
+        favorites: [...ref.read(favoritePostStateProvider)],
+        sent: [for (final entry in history) entry.post],
+        library: await library(),
+        liked: feedback.likedPosts(),
+      );
     }
 
     Future<List<Post>> fetch(_Query q) async {
@@ -193,23 +314,30 @@ class ForYouPage extends HookConsumerWidget {
       var known = const <String>{};
       try {
         if (fresh) {
-          final everything = await source();
-          final List<Post> basis;
+          final sources = await source();
+          if (!context.mounted) return;
+          final bool Function(Post) counts;
           if (all) {
-            basis = everything.where((it) => !isNhentaiPost(it)).toList();
+            counts = (it) => !isNhentaiPost(it);
           } else if (NhentaiJsonParser.isNhentai(server)) {
-            basis = everything.where(isNhentaiPost).toList();
+            counts = isNhentaiPost;
           } else {
-            final same = everything
-                .where((it) => it.serverId == server.id)
-                .toList();
-            basis = same.length >= _minSameServer
+            // the Monbooru library goes with every booru
+            bool same(Post it) =>
+                it.serverId == server.id || isMonbooruPost(it);
+            counts = sources.all.where(same).length >= _minSameServer
                 ? same
-                : everything.where((it) => !isNhentaiPost(it)).toList();
+                : (it) => !isNhentaiPost(it);
           }
-          known = {for (final post in basis) ...ForYou.tagsOf(post)};
+          basis.value = sources.where(counts);
+          owned.value = {
+            for (final post in [...sources.sent, ...sources.library])
+              if (post.fileMd5.isNotEmpty) post.fileMd5,
+          };
+          final liked = basis.value.all;
+          known = {for (final post in liked) ...ForYou.tagsOf(post)};
           final interests = ForYou.interests(
-            basis,
+            liked,
             blocked: blockedTags(server),
             taste: taste,
           );
@@ -255,6 +383,12 @@ class ForYouPage extends HookConsumerWidget {
               ...taste.less,
               ...taste.never,
               ...taste.more,
+              // probably why posts were marked as not interesting
+              for (final (tag, _) in ForYou.suspects(
+                basis.value.all,
+                taste: taste,
+              ))
+                tag,
               for (final q in queries.value) q.tag,
             },
           );
@@ -297,6 +431,16 @@ class ForYouPage extends HookConsumerWidget {
         }
         // a different order each time, so the same tag doesn't always lead
         results.shuffle(random);
+        // what's in Monbooru already isn't new (unless the feed is of
+        // Monbooru)
+        bool isOwned(Post post) =>
+            owned.value.contains(post.fileMd5) && !isMonbooruPost(post);
+        for (final (i, page) in results.indexed) {
+          results[i] = [
+            for (final post in page)
+              if (!isOwned(post)) post,
+          ];
+        }
         final favorites = {
           for (final post in ref.read(favoritePostStateProvider)) post.viewId,
         };
@@ -460,7 +604,11 @@ class ForYouPage extends HookConsumerWidget {
             IconButton(
               tooltip: t.feedback,
               icon: const Icon(Icons.tune),
-              onPressed: () => _FeedbackSheet.show(context),
+              onPressed: () => _FeedbackSheet.show(
+                context,
+                basis: basis.value,
+                blocked: blockedTags(server),
+              ),
             ),
             IconButton(
               tooltip: t.refresh,
@@ -631,15 +779,26 @@ class _TagSheet extends ConsumerWidget {
   }
 }
 
-/// Everything the user told the feed, to take back.
+/// Everything the user told the feed, to take back; what it learns from,
+/// and tags that are probably why posts were marked as not interesting.
 class _FeedbackSheet extends HookConsumerWidget {
-  const _FeedbackSheet();
+  const _FeedbackSheet({required this.basis, required this.blocked});
 
-  static Future<void> show(BuildContext context) => showModalBottomSheet<void>(
+  final _Basis basis;
+  final Set<String> blocked;
+
+  /// Suspects shown at most.
+  static const _suspects = 10;
+
+  static Future<void> show(
+    BuildContext context, {
+    required _Basis basis,
+    required Set<String> blocked,
+  }) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (context) => const _FeedbackSheet(),
+    builder: (context) => _FeedbackSheet(basis: basis, blocked: blocked),
   );
 
   @override
@@ -652,17 +811,24 @@ class _FeedbackSheet extends HookConsumerWidget {
       (t.feedbackLess, feedback.tagsWith(ForYouTagChoice.less)),
       (t.feedbackNever, feedback.tagsWith(ForYouTagChoice.never)),
     ];
+    final suspects = ForYou.suspects(
+      basis.all,
+      taste: feedback.taste(),
+      blocked: blocked,
+    ).take(_suspects).toList();
     final liked = feedback.likedCount;
     final hidden = feedback.hiddenCount;
+    final learned = basis.all.length;
     final empty =
         sections.every((it) => it.$2.isEmpty) && liked == 0 && hidden == 0;
+    final textTheme = Theme.of(context).textTheme;
 
     Widget section(String title, List<String> tags) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          Text(title, style: textTheme.titleSmall),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -688,12 +854,24 @@ class _FeedbackSheet extends HookConsumerWidget {
         child: ListView(
           shrinkWrap: true,
           children: [
-            ListTile(
-              title: Text(
-                t.feedback,
-                style: Theme.of(context).textTheme.titleMedium,
+            ListTile(title: Text(t.feedback, style: textTheme.titleMedium)),
+            if (learned > 0)
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_outlined),
+                title: Text(t.learnedFrom(n: learned)),
+                subtitle: Text(
+                  [
+                    if (basis.favorites.isNotEmpty)
+                      t.learnedFavorites(n: basis.favorites.length),
+                    if (basis.sent.isNotEmpty)
+                      t.learnedSent(n: basis.sent.length),
+                    if (basis.library.isNotEmpty)
+                      t.learnedLibrary(n: basis.library.length),
+                    if (basis.liked.isNotEmpty)
+                      t.learnedLiked(n: basis.liked.length),
+                  ].join(' · '),
+                ),
               ),
-            ),
             if (empty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -701,6 +879,42 @@ class _FeedbackSheet extends HookConsumerWidget {
               ),
             for (final (title, tags) in sections)
               if (tags.isNotEmpty) section(title, tags),
+            if (suspects.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t.suspects, style: textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    Text(t.suspectsDesc, style: textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              for (final (tag, count) in suspects)
+                ListTile(
+                  dense: true,
+                  title: Text(tag),
+                  subtitle: Text(t.suspectCount(n: count)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: t.less,
+                        icon: const Icon(Icons.trending_down),
+                        onPressed: () =>
+                            feedback.setTag(tag, ForYouTagChoice.less),
+                      ),
+                      IconButton(
+                        tooltip: t.never,
+                        icon: const Icon(Icons.block),
+                        onPressed: () =>
+                            feedback.setTag(tag, ForYouTagChoice.never),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
             if (liked > 0)
               ListTile(
                 leading: const Icon(Icons.thumb_up_alt_outlined),

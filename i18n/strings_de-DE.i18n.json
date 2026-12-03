@@ -418,7 +418,7 @@
   "for_you": {
     "title": "Für dich",
     "refresh": "Andere Tags",
-    "no_interests": "Favorisiere ein paar Posts oder schick welche an Monbooru: Aus ihren Tags lernt der Feed, was dir gefällt.",
+    "no_interests": "Favorisiere ein paar Posts, schick welche an Monbooru oder füge dein Monbooru als Server hinzu: Aus ihren Tags lernt der Feed, was dir gefällt.",
     "nothing_found": "Für die gewählten Tags wurde nichts gefunden. Tippe auf Aktualisieren für andere.",
     "servers": "Server",
     "all_servers": "Alle Server",
@@ -449,7 +449,24 @@
     "order": "Reihenfolge",
     "order_newest": "Neueste zuerst",
     "order_random": "Zufällig",
-    "order_mixed": "Gemischt"
+    "order_mixed": "Gemischt",
+    "learned_from": {
+      "one": "Gelernt aus ${n} Post",
+      "other": "Gelernt aus ${n} Posts"
+    },
+    "learned_favorites": {
+      "one": "${n} Favorit",
+      "other": "${n} Favoriten"
+    },
+    "learned_sent": "${n} an Monbooru geschickt",
+    "learned_library": "${n} aus deiner Monbooru-Bibliothek",
+    "learned_liked": "${n} mit Daumen hoch",
+    "suspects": "Oft bei Daumen runter",
+    "suspects_desc": "Stehen in mehreren Posts, die dich nicht interessiert haben, aber kaum in dem, was dir gefällt: wahrscheinlich der Grund. Sie werden nicht als neue Tags vorgeschlagen.",
+    "suspect_count": {
+      "one": "In ${n} Post mit Daumen runter",
+      "other": "In ${n} Posts mit Daumen runter"
+    }
   },
   "relations": {
     "title": "Verwandte Posts",
