@@ -48,7 +48,7 @@ class PostNotes {
 
   /// Where the notes of [post] are, or null if [server] has none.
   static String? urlOf(Server server, Post post) {
-    final api = server.apiAddress.replaceFirst(RegExp(r'/+$'), '');
+    final api = server.apiBase;
     if (MonbooruJsonParser.isMonbooru(server)) {
       // Own server: every image is asked (search results carry no hint),
       // archives (CBZ covers) aren't.

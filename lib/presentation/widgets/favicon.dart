@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:boorusphere/constant/app.dart';
 import 'package:boorusphere/data/repository/server/server_auth_store.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/utils/extensions/buildcontext.dart';
@@ -52,7 +53,7 @@ class Favicon extends ConsumerWidget {
             ? fallbackWidget
             : FutureBuilder<Uint8List?>(
                 future: FaviconLoader.load(
-                  'Boorusphere/${ref.read(versionRepoProvider).current}',
+                  userAgentOf(ref.read(versionRepoProvider).current),
                   uri,
                 ),
                 builder: (context, snapshot) {

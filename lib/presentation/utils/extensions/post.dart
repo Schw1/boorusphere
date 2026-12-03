@@ -5,13 +5,12 @@ import 'package:boorusphere/presentation/utils/entity/content.dart';
 import 'package:boorusphere/presentation/utils/entity/pixel_size.dart';
 
 extension PostExt on Post {
-  bool get hasCategorizedTags => [
-    ...tagsArtist,
-    ...tagsCharacter,
-    ...tagsCopyright,
-    ...tagsGeneral,
-    ...tagsMeta,
-  ].isNotEmpty;
+  bool get hasCategorizedTags =>
+      tagsArtist.isNotEmpty ||
+      tagsCharacter.isNotEmpty ||
+      tagsCopyright.isNotEmpty ||
+      tagsGeneral.isNotEmpty ||
+      tagsMeta.isNotEmpty;
 
   Set<String> get allTags => {
     ...tagsArtist,

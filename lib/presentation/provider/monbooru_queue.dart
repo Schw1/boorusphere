@@ -227,7 +227,7 @@ class MonbooruQueue {
   }
 
   Future<bool?> _query(Server server, String md5) async {
-    final api = server.apiAddress.replaceFirst(RegExp(r'/+$'), '');
+    final api = server.apiBase;
     final gallery = galleryOf(server);
     final url = '$api/api/v1/images/search';
     try {
@@ -244,9 +244,7 @@ class MonbooruQueue {
             options: Options(
               headers: {
                 'Accept': 'application/json',
-                // The app strips Dart's default User-Agent; some proxies in front
-                // of Monbooru reject requests without one.
-                'User-Agent': 'Boorusphere/${displayVersion('dev')}',
+                'User-Agent': kUserAgent,
                 ...ServerAuthStore.headersFor(
                   server,
                   url,

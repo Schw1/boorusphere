@@ -1,5 +1,6 @@
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/saved_search.dart';
+import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/settings/server_setting_state.dart';
@@ -121,12 +122,7 @@ class SavedSearches extends Notifier<List<SavedSearch>> {
           .read(imageboardRepoProvider(server))
           .getPage(option, 0);
       if (!ref.mounted) return;
-      final blocked = ref
-          .read(tagsBlockerStateProvider)
-          .values
-          .where((it) => it.serverId.isEmpty || it.serverId == server.id)
-          .map((it) => it.name)
-          .toSet();
+      final blocked = ref.read(tagsBlockerStateProvider).blockedOn(server.id);
       final shown = posts.where((it) => !it.allTags.any(blocked.contains));
       final current = find(search.serverId, search.query) ?? search;
       await _put(

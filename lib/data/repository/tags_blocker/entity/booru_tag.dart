@@ -15,3 +15,12 @@ abstract class BooruTag with _$BooruTag {
   factory BooruTag.fromJson(Map<String, dynamic> json) =>
       _$BooruTagFromJson(json);
 }
+
+extension BooruTagsExt on Map<int, BooruTag> {
+  /// Names of the tags blocked on the server [serverId]: those blocked
+  /// everywhere and those blocked there.
+  Set<String> blockedOn(String serverId) => {
+    for (final tag in values)
+      if (tag.serverId.isEmpty || tag.serverId == serverId) tag.name,
+  };
+}

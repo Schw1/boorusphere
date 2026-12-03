@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:boorusphere/constant/app.dart';
 import 'package:boorusphere/data/repository/version/entity/app_version.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 
@@ -25,7 +26,7 @@ class HeadersFactory {
   }
 
   HeadersFactory setUserAgent(AppVersion version) {
-    _data['User-Agent'] = 'Boorusphere/$version';
+    _data['User-Agent'] = userAgentOf(version);
     return this;
   }
 

@@ -16,6 +16,14 @@ String displayVersion(Object appVersion) {
   return kAppRelease.startsWith('v') ? kAppRelease.substring(1) : kAppRelease;
 }
 
+/// User-Agent of the app's requests, with its [version].
+String userAgentOf(Object version) => 'Boorusphere/$version';
+
+/// User-Agent for clients of their own (Monbooru, notes): the release, or
+/// `dev`. The app strips Dart's default one (see CustomHttpClient), and
+/// some proxies reject requests without one.
+String get kUserAgent => userAgentOf(displayVersion('dev'));
+
 String get kAppArch {
   switch (Abi.current()) {
     case Abi.androidX64:

@@ -88,7 +88,13 @@ class _PostVideoContent extends HookConsumerWidget {
     // don't show pause button on initial load
     final showPauseOverlay = useState(false);
     final isPlaying = useState(true);
-    final hideTimer = useState(Timer(const Duration(seconds: 2), () {}));
+    // not a state: a new timer needs no rebuild
+    final hideTimer = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => hideTimer.value?.cancel(),
+      const [],
+    );
     final seekBar = useState(_seekBarShown);
     final source = useVideoPostSource(ref, post: post, active: isActive);
     final player = isBlur.value ? null : source.player;
@@ -102,7 +108,7 @@ class _PostVideoContent extends HookConsumerWidget {
 
     scheduleHide() {
       if (!context.mounted) return;
-      hideTimer.value.cancel();
+      hideTimer.value?.cancel();
       hideTimer.value = Timer(const Duration(seconds: 2), () {
         if (!context.mounted) return;
         if (seekBar.value) {

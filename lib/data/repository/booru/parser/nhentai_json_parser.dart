@@ -186,7 +186,7 @@ class NhentaiJsonParser extends BooruParser {
       text(titles['japanese']),
     ].firstWhere((it) => it.isNotEmpty, orElse: () => '');
 
-    final home = server.homepage.replaceFirst(RegExp(r'/+$'), '');
+    final home = server.homeBase;
     return Post(
       id: id,
       // No single original file; the pages come from the gallery.
@@ -314,7 +314,7 @@ class NhentaiGallery {
       .replaceAll('_', ' ');
 
   static String galleryApiUrl(Server server, int id) {
-    final api = server.apiAddress.replaceFirst(RegExp(r'/+$'), '');
+    final api = server.apiBase;
     return '$api/api/v2/galleries/$id';
   }
 

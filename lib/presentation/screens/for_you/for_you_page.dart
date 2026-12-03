@@ -8,8 +8,10 @@ import 'package:boorusphere/data/repository/booru/parser/monbooru_json_parser.da
 import 'package:boorusphere/data/repository/booru/parser/nhentai_json_parser.dart';
 import 'package:boorusphere/data/repository/for_you.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
+import 'package:boorusphere/data/repository/monbooru_library.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/data/repository/setting/entity/setting.dart';
+import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
@@ -29,6 +31,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
+
+part 'for_you_sheets.dart';
 
 /// In which order the feed asks for each tag's posts: newest first, at
 /// random (from all of the tag's posts, old ones too), or some tags one
@@ -92,8 +96,8 @@ class _Basis {
 
 /// Posts of the current server for the tags the user is into, taken from
 /// their favorites, what they sent to Monbooru, their Monbooru library and
-/// what they gave a thumbs up. Each refresh picks a few of those tags anew, plus one the feed
-/// discovers among their results. The user can ask for more, less or none
+/// what they gave a thumbs up. Each refresh picks a few of those tags
+/// anew, plus one the feed discovers among their results. The user can ask for more, less or none
 /// of a tag and hide posts.
 @RoutePage()
 class ForYouPage extends HookConsumerWidget {
@@ -113,22 +117,6 @@ class ForYouPage extends HookConsumerWidget {
 
   /// Discovered tags searched besides the picked ones: about one in five.
   static int _discoverCount(int picked) => (picked / 4).ceil();
-
-  /// A random sample of this many posts of the user's Monbooru library
-  /// counts like favorites: what they keep there is what they like. It's
-  /// fetched in pages of [_libraryPage].
-  static const _librarySize = 300;
-  static const _libraryPage = 100;
-
-  /// The sample is kept this long, so a refresh doesn't fetch it again; a
-  /// failed fetch is tried again after [_libraryRetry], and the feed waits
-  /// at most [_libraryTimeout] for it.
-  static const _libraryKeep = Duration(minutes: 30);
-  static const _libraryRetry = Duration(minutes: 5);
-  static const _libraryTimeout = Duration(seconds: 10);
-
-  /// The last sample, for the Monbooru servers it was taken from.
-  static ({String servers, DateTime at, bool ok, List<Post> posts})? _library;
 
   /// Boorus for "all servers": not nhentai (other tags) and not Monbooru
   /// (what's there is already saved).
@@ -171,12 +159,8 @@ class ForYouPage extends HookConsumerWidget {
           ForYouOrder.mixed,
     );
 
-    Set<String> blockedTags(Server server) => ref
-        .read(tagsBlockerStateProvider)
-        .values
-        .where((it) => it.serverId.isEmpty || it.serverId == server.id)
-        .map((it) => it.name)
-        .toSet();
+    Set<String> blockedTags(Server server) =>
+        ref.read(tagsBlockerStateProvider).blockedOn(server.id);
 
     bool isNhentaiPost(Post post) {
       final s = servers.findById(post.serverId);
@@ -188,72 +172,19 @@ class ForYouPage extends HookConsumerWidget {
       return s != null && MonbooruJsonParser.isMonbooru(s);
     }
 
-    /// A random sample of the Monbooru library, kept for a while.
-    Future<List<Post>> library() async {
-      final monbooru = servers.where(MonbooruJsonParser.isMonbooru).toList();
-      if (monbooru.isEmpty) return const [];
-      final key = [for (final it in monbooru) it.id].join('\n');
-      final cached = _library;
-      if (cached != null && cached.servers == key) {
-        final age = DateTime.now().difference(cached.at);
-        if (age < (cached.ok ? _libraryKeep : _libraryRetry)) {
-          return cached.posts;
-        }
-      }
-      final settings = ref.read(serverSettingStateProvider);
-      final pages = max(
-        1,
-        (_librarySize / _libraryPage / monbooru.length).ceil(),
-      );
-      // one seed for all pages, so they don't repeat each other
-      final seed = 1 + random.nextInt(0x7ffffffe);
-      Future<List<Post>?> page(Server server, int n) async {
-        try {
-          return (await ref
-                  .read(imageboardRepoProvider(server))
-                  .getPage(
-                    PageOption(
-                      limit: _libraryPage,
-                      searchRating: settings.searchRating,
-                      random: true,
-                      seed: seed,
-                    ),
-                    n,
-                  ))
-              .toList();
-        } catch (_) {
-          return null;
-        }
-      }
-
-      List<List<Post>?>? fetched;
-      try {
-        fetched = await Future.wait([
-          for (final server in monbooru)
-            for (var n = 0; n < pages; n++) page(server, n),
-        ]).timeout(_libraryTimeout);
-      } on TimeoutException {
-        fetched = null;
-      }
-      final ok = fetched != null && fetched.any((it) => it != null);
-      final posts = [...?fetched?.expand((it) => it ?? const <Post>[])];
-      _library = (
-        servers: key,
-        at: DateTime.now(),
-        ok: ok,
-        // Monbooru not reachable: the last sample, if there is one
-        posts: ok ? posts : cached?.posts ?? const [],
-      );
-      return _library!.posts;
-    }
-
     /// What the feed learns from, each source on its own.
     Future<_Basis> source() async {
       final history = await ref.read(monbooruHistoryStoreProvider).all();
       return _Basis(
         favorites: [...ref.read(favoritePostStateProvider)],
         sent: [for (final entry in history) entry.post],
-        library: await library(),
+        library: await MonbooruLibrary.sample(
+          servers.where(MonbooruJsonParser.isMonbooru).toList(),
+          rating: ref.read(serverSettingStateProvider).searchRating,
+          random: random,
+          fetch: (server, option, page) =>
+              ref.read(imageboardRepoProvider(server)).getPage(option, page),
+        ),
         liked: feedback.likedPosts(),
       );
     }
@@ -656,285 +587,6 @@ class ForYouPage extends HookConsumerWidget {
                 ),
         ),
         body: body,
-      ),
-    );
-  }
-}
-
-/// A tag of the feed above it: tap to search for it, the button for more,
-/// less or none of it. Discovered tags and tags the user wants more or
-/// less of are marked.
-class _TagChip extends StatelessWidget {
-  const _TagChip({
-    required this.query,
-    required this.showServer,
-    required this.choice,
-    required this.onSearch,
-    required this.onOptions,
-  });
-
-  final _Query query;
-  final bool showServer;
-  final ForYouTagChoice? choice;
-  final VoidCallback onSearch;
-  final VoidCallback onOptions;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.t.forYou;
-    final label = showServer
-        ? '${query.tag} · ${query.server.name}'
-        : query.tag;
-    final Widget? avatar = switch (choice) {
-      ForYouTagChoice.more => const Icon(Icons.thumb_up_alt_outlined),
-      ForYouTagChoice.less => const Icon(Icons.trending_down),
-      _ when query.discovered => const Icon(Icons.explore_outlined),
-      _ => null,
-    };
-    final chip = InputChip(
-      avatar: avatar,
-      label: Text(label),
-      onPressed: onSearch,
-      onDeleted: onOptions,
-      deleteIcon: const Icon(Icons.more_horiz, size: 18),
-      deleteButtonTooltipMessage: t.options,
-    );
-    return query.discovered
-        ? Tooltip(message: t.discovered, child: chip)
-        : chip;
-  }
-}
-
-/// Search, more, less or none of one tag of the feed.
-class _TagSheet extends ConsumerWidget {
-  const _TagSheet({
-    required this.query,
-    required this.onSearch,
-    required this.onNever,
-  });
-
-  final _Query query;
-  final VoidCallback onSearch;
-  final VoidCallback onNever;
-
-  static Future<void> show(
-    BuildContext context, {
-    required _Query query,
-    required VoidCallback onSearch,
-    required VoidCallback onNever,
-  }) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (context) =>
-        _TagSheet(query: query, onSearch: onSearch, onNever: onNever),
-  );
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.t.forYou;
-    final feedback = ref.watch(forYouFeedbackStoreProvider);
-    final choice = feedback.choiceOf(query.tag);
-
-    Future<void> choose(ForYouTagChoice? value) async {
-      Navigator.of(context).pop();
-      await feedback.setTag(query.tag, value);
-      if (value == ForYouTagChoice.never) onNever();
-    }
-
-    Widget option(ForYouTagChoice value, IconData icon, String title) =>
-        ListTile(
-          leading: Icon(icon),
-          title: Text(title),
-          trailing: choice == value ? const Icon(Icons.check) : null,
-          // the chosen one again: back to normal
-          onTap: () => choose(choice == value ? null : value),
-        );
-
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            title: Text(
-              query.tag,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            subtitle: query.discovered ? Text(t.discovered) : null,
-          ),
-          ListTile(
-            leading: const Icon(Icons.search),
-            title: Text(t.search),
-            onTap: () {
-              Navigator.of(context).pop();
-              onSearch();
-            },
-          ),
-          option(ForYouTagChoice.more, Icons.thumb_up_alt_outlined, t.more),
-          option(ForYouTagChoice.less, Icons.trending_down, t.less),
-          option(ForYouTagChoice.never, Icons.block, t.never),
-        ],
-      ),
-    );
-  }
-}
-
-/// Everything the user told the feed, to take back; what it learns from,
-/// and tags that are probably why posts were marked as not interesting.
-class _FeedbackSheet extends HookConsumerWidget {
-  const _FeedbackSheet({required this.basis, required this.blocked});
-
-  final _Basis basis;
-  final Set<String> blocked;
-
-  /// Suspects shown at most.
-  static const _suspects = 10;
-
-  static Future<void> show(
-    BuildContext context, {
-    required _Basis basis,
-    required Set<String> blocked,
-  }) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (context) => _FeedbackSheet(basis: basis, blocked: blocked),
-  );
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.t.forYou;
-    final feedback = ref.watch(forYouFeedbackStoreProvider);
-    useListenable(feedback.changes);
-    final sections = [
-      (t.feedbackMore, feedback.tagsWith(ForYouTagChoice.more)),
-      (t.feedbackLess, feedback.tagsWith(ForYouTagChoice.less)),
-      (t.feedbackNever, feedback.tagsWith(ForYouTagChoice.never)),
-    ];
-    final suspects = ForYou.suspects(
-      basis.all,
-      taste: feedback.taste(),
-      blocked: blocked,
-    ).take(_suspects).toList();
-    final liked = feedback.likedCount;
-    final hidden = feedback.hiddenCount;
-    final learned = basis.all.length;
-    final empty =
-        sections.every((it) => it.$2.isEmpty) && liked == 0 && hidden == 0;
-    final textTheme = Theme.of(context).textTheme;
-
-    Widget section(String title, List<String> tags) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final tag in tags)
-                InputChip(
-                  label: Text(tag),
-                  onDeleted: () => feedback.setTag(tag, null),
-                  deleteButtonTooltipMessage: t.forget,
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
-        ),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(title: Text(t.feedback, style: textTheme.titleMedium)),
-            if (learned > 0)
-              ListTile(
-                leading: const Icon(Icons.auto_awesome_outlined),
-                title: Text(t.learnedFrom(n: learned)),
-                subtitle: Text(
-                  [
-                    if (basis.favorites.isNotEmpty)
-                      t.learnedFavorites(n: basis.favorites.length),
-                    if (basis.sent.isNotEmpty)
-                      t.learnedSent(n: basis.sent.length),
-                    if (basis.library.isNotEmpty)
-                      t.learnedLibrary(n: basis.library.length),
-                    if (basis.liked.isNotEmpty)
-                      t.learnedLiked(n: basis.liked.length),
-                  ].join(' · '),
-                ),
-              ),
-            if (empty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Text(t.feedbackEmpty),
-              ),
-            for (final (title, tags) in sections)
-              if (tags.isNotEmpty) section(title, tags),
-            if (suspects.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t.suspects, style: textTheme.titleSmall),
-                    const SizedBox(height: 4),
-                    Text(t.suspectsDesc, style: textTheme.bodySmall),
-                  ],
-                ),
-              ),
-              for (final (tag, count) in suspects)
-                ListTile(
-                  dense: true,
-                  title: Text(tag),
-                  subtitle: Text(t.suspectCount(n: count)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: t.less,
-                        icon: const Icon(Icons.trending_down),
-                        onPressed: () =>
-                            feedback.setTag(tag, ForYouTagChoice.less),
-                      ),
-                      IconButton(
-                        tooltip: t.never,
-                        icon: const Icon(Icons.block),
-                        onPressed: () =>
-                            feedback.setTag(tag, ForYouTagChoice.never),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-            if (liked > 0)
-              ListTile(
-                leading: const Icon(Icons.thumb_up_alt_outlined),
-                title: Text(t.feedbackLiked(n: liked)),
-                trailing: TextButton(
-                  onPressed: feedback.clearLiked,
-                  child: Text(t.forgetAll),
-                ),
-              ),
-            if (hidden > 0)
-              ListTile(
-                leading: const Icon(Icons.thumb_down_outlined),
-                title: Text(t.feedbackHidden(n: hidden)),
-                trailing: TextButton(
-                  onPressed: feedback.clearHidden,
-                  child: Text(t.showAgain),
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

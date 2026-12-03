@@ -190,8 +190,7 @@ class MonbooruSender {
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 20),
       validateStatus: (_) => true,
-      // The app strips Dart's default User-Agent (see CustomHttpClient).
-      headers: {'User-Agent': 'Boorusphere/${displayVersion('dev')}'},
+      headers: {'User-Agent': kUserAgent},
     ),
   );
 

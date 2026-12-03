@@ -27,7 +27,7 @@ final postNotesProvider = FutureProvider.autoDispose
               options: Options(
                 headers: {
                   'Accept': 'application/json',
-                  'User-Agent': 'Boorusphere/${displayVersion('dev')}',
+                  'User-Agent': kUserAgent,
                   // Monbooru needs its API token
                   ...ServerAuthStore.headersFor(server, url),
                 },

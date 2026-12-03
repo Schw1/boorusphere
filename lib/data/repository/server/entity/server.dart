@@ -162,7 +162,7 @@ abstract class Server with _$Server {
   /// Danbooru, by the pool ids the post lists on e621. Null where the
   /// booru has no such API or the post is in no pool.
   String? poolsUrlOf(int postId, List<int> poolIds) {
-    final api = apiAddress.replaceFirst(RegExp(r'/+$'), '');
+    final api = apiBase;
     return switch (_engine) {
       'danbooru' =>
         '$api/pools.json?search[post_ids_include_all]=$postId&limit=20',
@@ -268,6 +268,14 @@ abstract class Server with _$Server {
   }
 
   String get apiAddress => apiAddr.isEmpty ? homepage : apiAddr;
+
+  /// [apiAddress] without a trailing slash, to add a path to.
+  String get apiBase => apiAddress.replaceFirst(_trailingSlashes, '');
+
+  /// [homepage] without a trailing slash, to add a path to.
+  String get homeBase => homepage.replaceFirst(_trailingSlashes, '');
+
+  static final _trailingSlashes = RegExp(r'/+$');
 
   String get name => alias.isNotEmpty ? alias : id;
 

@@ -225,8 +225,8 @@ class BooruScanner {
   /// API needs authentication, e.g. Monbooru.
   Future<Server> scan(Server server, {String token = ''}) async {
     _token = token.trim();
-    final api = server.apiAddress.replaceFirst(RegExp(r'/$'), '');
-    final home = server.homepage.replaceFirst(RegExp(r'/$'), '');
+    final api = server.apiBase;
+    final home = server.homeBase;
     var data = server;
 
     _isScanning.value = true;

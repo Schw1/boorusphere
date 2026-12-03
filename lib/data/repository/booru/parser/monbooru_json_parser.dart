@@ -98,7 +98,7 @@ class MonbooruJsonParser extends BooruParser {
 
   @override
   List<Post> parsePage(Server server, Response res) {
-    final api = server.apiAddress.replaceFirst(RegExp(r'/+$'), '');
+    final api = server.apiBase;
     final entries = List.from(res.data['results']);
     final result = <Post>[];
     for (final post in entries.whereType<Map<String, dynamic>>()) {
