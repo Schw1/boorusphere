@@ -48,7 +48,7 @@ class UserDownloadsRepo implements DownloadsRepo {
     if (tasks != null) {
       await Future.wait(
         tasks.map(
-          (e) async => await FlutterDownloader.remove(
+          (e) => FlutterDownloader.remove(
             taskId: e.taskId,
             shouldDeleteContent: false,
           ),
@@ -116,7 +116,7 @@ Future<void> _migrateProgresses(Box<DownloadProgress> box) async {
     final tasks = <MapEntry<String, DownloadProgress>>[];
     for (var x in table) {
       String id = x['task_id'].toString();
-      if (box.keys.contains(id)) {
+      if (box.containsKey(id)) {
         continue;
       }
 

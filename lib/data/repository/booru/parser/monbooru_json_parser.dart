@@ -1,5 +1,6 @@
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/booru/parser/booru_parser.dart';
+import 'package:boorusphere/data/repository/booru/utils/booru_util.dart';
 import 'package:boorusphere/data/repository/booru/utils/file_md5.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/presentation/provider/booru/suggestion_state.dart';
@@ -49,6 +50,20 @@ class MonbooruJsonParser extends BooruParser {
     final name = Uri.encodeQueryComponent('$hash-$n.jpg');
     return '$base/api/v1/images/$id/page/$n?name=$name';
   }
+
+  /// `gallery=<name>` of the server's URL suffix, if any.
+  static String? galleryOf(Server server) {
+    final suffix = server.urlSuffix.trim().replaceFirst(_leadingSeparators, '');
+    if (suffix.isEmpty) return null;
+    try {
+      final gallery = Uri.splitQueryString(suffix)['gallery'];
+      return gallery == null || gallery.isEmpty ? null : gallery;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static final _leadingSeparators = RegExp(r'^[?&]+');
 
   static bool isMonbooru(Server server) =>
       server.searchParserId == parserId ||
@@ -103,7 +118,7 @@ class MonbooruJsonParser extends BooruParser {
     final result = <Post>[];
     for (final post in entries.whereType<Map<String, dynamic>>()) {
       final id = pick(post, 'id').asIntOrNull() ?? -1;
-      if (id < 0 || result.any((it) => it.id == id)) continue;
+      if (id < 0) continue;
       if (pick(post, 'is_missing').asBoolOrFalse()) continue;
 
       final fileType = pick(post, 'file_type').asStringOrNull() ?? '';
@@ -195,7 +210,7 @@ class MonbooruJsonParser extends BooruParser {
       );
     }
 
-    return result;
+    return BooruUtil.distinct(result);
   }
 
   @override

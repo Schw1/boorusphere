@@ -244,15 +244,17 @@ void main() {
     });
 
     test('gallery from URL suffix', () {
-      expect(MonbooruQueue.galleryOf(_monbooru), isNull);
+      expect(MonbooruJsonParser.galleryOf(_monbooru), isNull);
       expect(
-        MonbooruQueue.galleryOf(
+        MonbooruJsonParser.galleryOf(
           _monbooru.copyWith(urlSuffix: '&gallery=cats&x=1'),
         ),
         'cats',
       );
       expect(
-        MonbooruQueue.galleryOf(_monbooru.copyWith(urlSuffix: '?gallery=')),
+        MonbooruJsonParser.galleryOf(
+          _monbooru.copyWith(urlSuffix: '?gallery='),
+        ),
         isNull,
       );
     });

@@ -179,19 +179,6 @@ class MonbooruQueue {
     return null;
   }
 
-  /// `gallery=<name>` from the server's URL suffix, if any.
-  static String? galleryOf(Server server) {
-    final suffix = server.urlSuffix.trim();
-    if (suffix.isEmpty) return null;
-    final query = suffix.replaceFirst(RegExp(r'^[?&]+'), '');
-    try {
-      final gallery = Uri.splitQueryString(query)['gallery'];
-      return gallery == null || gallery.isEmpty ? null : gallery;
-    } catch (_) {
-      return null;
-    }
-  }
-
   /// Whether [post] is already in Monbooru: true/false, or null when it
   /// can't be told (no Monbooru server, no md5, request failed).
   Future<bool?> check(Post post, Iterable<Server> servers) async {
@@ -228,7 +215,7 @@ class MonbooruQueue {
 
   Future<bool?> _query(Server server, String md5) async {
     final api = server.apiBase;
-    final gallery = galleryOf(server);
+    final gallery = MonbooruJsonParser.galleryOf(server);
     final url = '$api/api/v1/images/search';
     try {
       final res =

@@ -23,8 +23,6 @@ class ServerPins {
   /// Opens the box; call once at startup, before [fromOpenBox].
   static Future<void> openBox() => Hive.openBox<bool>(boxName);
 
-  Future<Box<bool>> _box() async => _pins;
-
   /// Backup entry (`server_pins.json`), with the server list.
   static const backupKey = 'server_pins';
 
@@ -33,26 +31,22 @@ class ServerPins {
   /// Restores [export]ed pins (added to the ones here).
   Future<void> import(Object? data) async {
     if (data is! List) return;
-    final box = await _box();
     final ids = {
       for (final id in data)
         if (id is String && id.isNotEmpty) id,
     };
-    for (final id in ids) {
-      await box.put(id, true);
-    }
+    await _pins.putAll({for (final id in ids) id: true});
     pinned.value = {...pinned.value, ...ids};
   }
 
   bool isPinned(String id) => pinned.value.contains(id);
 
   Future<void> toggle(String id) async {
-    final box = await _box();
     if (isPinned(id)) {
-      await box.delete(id);
+      await _pins.delete(id);
       pinned.value = {...pinned.value}..remove(id);
     } else {
-      await box.put(id, true);
+      await _pins.put(id, true);
       pinned.value = {...pinned.value, id};
     }
   }
