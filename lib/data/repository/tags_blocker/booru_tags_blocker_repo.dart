@@ -47,9 +47,11 @@ class BooruTagsBlockerRepo implements TagsBlockerRepo {
     }
     if (tags.isEmpty) return;
     await box.clear();
-    for (final tag in tags) {
-      await push(tag);
-    }
+    // as push does: names trimmed, no empty ones, each tag once
+    await box.addAll({
+      for (final tag in tags)
+        if (tag.name.trim().isNotEmpty) tag.copyWith(name: tag.name.trim()),
+    });
   }
 
   @override

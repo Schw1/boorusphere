@@ -14,7 +14,7 @@ class DeviceWorkarounds {
             .toString()
             .split('\n')
             .where((x) => x.startsWith('[') && x.endsWith(']'))
-            .map((e) => e.replaceAll(RegExp(r'(^\[|\]$)'), '').split(']: ['))
+            .map((e) => e.replaceAll(_brackets, '').split(']: ['))
             .map((x) => MapEntry(x.first, x.last))
             .where((x) => x.value.isNotEmpty),
       );
@@ -23,6 +23,8 @@ class DeviceWorkarounds {
       return {};
     }
   }
+
+  static final _brackets = RegExp(r'(^\[|\]$)');
 
   static bool isOppo(Map<String, String> props) {
     final brand = [

@@ -88,21 +88,27 @@ class _PostVideoContent extends HookConsumerWidget {
     // don't show pause button on initial load
     final showPauseOverlay = useState(false);
     final isPlaying = useState(true);
-    final hideTimer = useState(Timer(const Duration(seconds: 2), () {}));
+    // not a state: a new timer needs no rebuild
+    final hideTimer = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => hideTimer.value?.cancel(),
+      const [],
+    );
     final seekBar = useState(_seekBarShown);
     final source = useVideoPostSource(ref, post: post, active: isActive);
     final player = isBlur.value ? null : source.player;
     final videoController = isBlur.value ? null : source.controller;
 
-    onVisibilityChange(bool value) {
+    void onVisibilityChange(bool value) {
       showOverlay.value = value;
       showPauseOverlay.value = value;
-      onToolboxVisibilityChange.call(value);
+      onToolboxVisibilityChange(value);
     }
 
-    scheduleHide() {
+    void scheduleHide() {
       if (!context.mounted) return;
-      hideTimer.value.cancel();
+      hideTimer.value?.cancel();
       hideTimer.value = Timer(const Duration(seconds: 2), () {
         if (!context.mounted) return;
         if (seekBar.value) {
@@ -110,7 +116,7 @@ class _PostVideoContent extends HookConsumerWidget {
           // the dimming.
           showPauseOverlay.value = false;
         } else {
-          onVisibilityChange.call(false);
+          onVisibilityChange(false);
         }
       });
     }
@@ -173,9 +179,7 @@ class _PostVideoContent extends HookConsumerWidget {
         ),
         GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onTap: () {
-            onVisibilityChange.call(!showOverlay.value);
-          },
+          onTap: () => onVisibilityChange(!showOverlay.value),
           child: Container(
             color: showPauseOverlay.value ? Colors.black38 : Colors.transparent,
             child: Visibility(
@@ -215,9 +219,6 @@ class _PostVideoContent extends HookConsumerWidget {
                         scheduleHide();
                       },
                       onAutoHideRequest: scheduleHide,
-                      onPlayChange: (value) {
-                        isPlaying.value = value;
-                      },
                     ),
                   ],
                 ),
@@ -231,9 +232,7 @@ class _PostVideoContent extends HookConsumerWidget {
             child: QuickBar.action(
               title: Text(context.t.unsafeContent),
               actionTitle: Text(context.t.unblur),
-              onPressed: () {
-                isBlur.value = false;
-              },
+              onPressed: () => isBlur.value = false,
             ),
           ),
       ],
@@ -251,7 +250,6 @@ class _ToolboxOverlay extends ConsumerWidget {
     required this.showSeekBar,
     required this.onSeekBarChange,
     this.onAutoHideRequest,
-    this.onPlayChange,
   });
 
   final bool isPlaying;
@@ -261,13 +259,11 @@ class _ToolboxOverlay extends ConsumerWidget {
   final bool isFullscreen;
   final bool showSeekBar;
   final void Function(bool value) onSeekBarChange;
-  final void Function()? onAutoHideRequest;
-  final void Function(bool value)? onPlayChange;
+  final VoidCallback? onAutoHideRequest;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Column(
-      mainAxisSize: MainAxisSize.max,
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
         Row(
@@ -328,7 +324,7 @@ class _PlayPauseOverlay extends StatelessWidget {
   const _PlayPauseOverlay({required this.isPlaying, required this.onPressed});
 
   final bool isPlaying;
-  final void Function()? onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

@@ -12,9 +12,7 @@ class UserSearchHistoryRepo implements SearchHistoryRepo {
   @override
   Map<int, SearchHistory> get all => Map.from(box.toMap());
 
-  bool isExists(String value) {
-    return box.values.map((e) => e.query).contains(value);
-  }
+  bool isExists(String value) => box.values.any((e) => e.query == value);
 
   @override
   Future<void> save(String value, String serverId) async {

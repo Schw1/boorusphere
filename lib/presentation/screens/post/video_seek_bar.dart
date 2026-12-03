@@ -11,7 +11,7 @@ class _Progress extends StatelessWidget {
 
   final VideoPostSource source;
   final bool detailed;
-  final void Function()? onInteraction;
+  final VoidCallback? onInteraction;
 
   double _getProgressValue(VideoPostSource src) {
     return src.progress.downloaded / (src.progress.totalSize ?? 1);
@@ -151,7 +151,7 @@ class _DetailedSeekBar extends StatefulWidget {
 
   final Player player;
   final Duration duration;
-  final void Function()? onInteraction;
+  final VoidCallback? onInteraction;
 
   @override
   State<_DetailedSeekBar> createState() => _DetailedSeekBarState();

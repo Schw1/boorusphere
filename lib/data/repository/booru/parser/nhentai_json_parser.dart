@@ -58,15 +58,17 @@ class NhentaiJsonParser extends BooruParser {
 
   /// Adds `language:<language>` unless the search names a language itself.
   static String withLanguage(String query, String language) {
-    if (language.isEmpty ||
-        RegExp(r'(^|\s)-?language:', caseSensitive: false).hasMatch(query)) {
-      return query;
-    }
+    if (language.isEmpty || _languageTag.hasMatch(query)) return query;
     final token = 'language:$language';
     return query.trim().isEmpty || query.trim() == '*'
         ? token
         : '$query $token';
   }
+
+  static final _languageTag = RegExp(
+    r'(^|\s)-?language:',
+    caseSensitive: false,
+  );
 
   static const sortAliases = {
     'rank': 'popular-week',
@@ -87,22 +89,21 @@ class NhentaiJsonParser extends BooruParser {
     'new': '',
   };
 
-  /// Splits the app's search into nhentai's `query` and `sort`. `*` (the
-  /// app's "everything") and rating tags are dropped; nhentai has neither.
   /// Words of a search; a quoted part (`tag:"big breasts"`, `"two words"`)
   /// is one word.
   static final _words = RegExp(r'-?[^\s"]*"[^"]*"?|\S+');
 
+  static final _order = RegExp(r'^(?:order|sort):(.+)$', caseSensitive: false);
+
+  /// Splits the app's search into nhentai's `query` and `sort`. `*` (the
+  /// app's "everything") and rating tags are dropped; nhentai has neither.
   static ({String query, String sort, bool hadOrder}) splitQuery(String tags) {
     var sort = '';
     var hadOrder = false;
     final words = <String>[];
     for (final word in _words.allMatches(tags).map((it) => it.group(0)!)) {
       if (word.isEmpty || word == '*' || word.startsWith('rating:')) continue;
-      final m = RegExp(
-        r'^(?:order|sort):(.+)$',
-        caseSensitive: false,
-      ).firstMatch(word);
+      final m = _order.firstMatch(word);
       if (m != null) {
         final alias = sortAliases[m.group(1)!.toLowerCase()];
         if (alias != null) {
@@ -126,8 +127,10 @@ class NhentaiJsonParser extends BooruParser {
     final p = '${path ?? ''}'.trim();
     if (p.isEmpty) return '';
     if (p.startsWith('http://') || p.startsWith('https://')) return p;
-    return '$host/${p.replaceFirst(RegExp(r'^/+'), '')}';
+    return '$host/${p.replaceFirst(_leadingSlashes, '')}';
   }
+
+  static final _leadingSlashes = RegExp(r'^/+');
 
   static bool _isPage(Object? data) =>
       data is Map &&
@@ -148,15 +151,10 @@ class NhentaiJsonParser extends BooruParser {
   /// takes the shape of a full gallery (thumbnail as `{path, width,
   /// height}`, title as `{english, japanese, pretty}`, a `pages` list), so
   /// related galleries work in either form.
-  static List<Post> postsOf(Server server, Iterable<Object?> entries) {
-    final result = <Post>[];
-    for (final entry in entries) {
-      if (entry is! Map) continue;
-      final post = postOf(server, Map<String, dynamic>.from(entry));
-      if (post != null) result.add(post);
-    }
-    return result;
-  }
+  static List<Post> postsOf(Server server, Iterable<Object?> entries) => [
+    for (final entry in entries)
+      if (entry is Map) ?postOf(server, Map<String, dynamic>.from(entry)),
+  ];
 
   static Post? postOf(Server server, Map<String, dynamic> post) {
     if (pick(post, 'blacklisted').asBoolOrFalse()) return null;
@@ -186,7 +184,7 @@ class NhentaiJsonParser extends BooruParser {
       text(titles['japanese']),
     ].firstWhere((it) => it.isNotEmpty, orElse: () => '');
 
-    final home = server.homepage.replaceFirst(RegExp(r'/+$'), '');
+    final home = server.homeBase;
     return Post(
       id: id,
       // No single original file; the pages come from the gallery.
@@ -238,11 +236,11 @@ class NhentaiGallery {
     if (data is! Map || data['pages'] is! List) return null;
     final title = data['title'] is Map ? data['title'] as Map : const {};
     String text(Object? v) => v is String ? v : '';
-    final pretty = text(title['english']).isNotEmpty
-        ? text(title['english'])
-        : text(title['pretty']).isNotEmpty
-        ? text(title['pretty'])
-        : text(title['japanese']);
+    final pretty = [
+      text(title['english']),
+      text(title['pretty']),
+      text(title['japanese']),
+    ].firstWhere((it) => it.isNotEmpty, orElse: () => '');
 
     final pages = <String>[];
     for (final page in data['pages'] as List) {
@@ -309,14 +307,14 @@ class NhentaiGallery {
 
   /// Readable name of such a word: `artist:some_one` -> `some one`.
   static String labelOf(String token) => token
-      .replaceFirst(RegExp('^-?(${nhentaiTagTypes.join('|')}):'), '')
+      .replaceFirst(_typePrefix, '')
       .replaceAll('"', '')
       .replaceAll('_', ' ');
 
-  static String galleryApiUrl(Server server, int id) {
-    final api = server.apiAddress.replaceFirst(RegExp(r'/+$'), '');
-    return '$api/api/v2/galleries/$id';
-  }
+  static final _typePrefix = RegExp('^-?(${nhentaiTagTypes.join('|')}):');
+
+  static String galleryApiUrl(Server server, int id) =>
+      '${server.apiBase}/api/v2/galleries/$id';
 
   static String relatedApiUrl(Server server, int id) =>
       '${galleryApiUrl(server, id)}/related';

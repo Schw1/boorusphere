@@ -16,7 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-class SearchSuggestion extends HookConsumerWidget {
+class SearchSuggestion extends ConsumerWidget {
   const SearchSuggestion({super.key});
 
   @override
@@ -27,35 +27,28 @@ class SearchSuggestion extends HookConsumerWidget {
 
     return Container(
       color: context.theme.scaffoldBackgroundColor.withValues(
-        alpha: context.isLightThemed
-            ? isBlurAllowed
-                  ? 0.9
-                  : 0.95
-            : isBlurAllowed
+        alpha: isBlurAllowed
             ? 0.9
+            : context.isLightThemed
+            ? 0.95
             : 0.98,
       ),
       child: BlurBackdrop(
         sigmaX: 12,
         sigmaY: 12,
         blur: isBlurAllowed,
-        child: const Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            SafeArea(
-              child: CustomScrollView(
-                slivers: [
-                  _SearchHistoryHeader(),
-                  _SearchHistory(),
-                  _SuggestionHeader(),
-                  _Suggestion(),
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: kBottomNavigationBarHeight + 38),
-                  ),
-                ],
+        child: const SafeArea(
+          child: CustomScrollView(
+            slivers: [
+              _SearchHistoryHeader(),
+              _SearchHistory(),
+              _SuggestionHeader(),
+              _Suggestion(),
+              SliverToBoxAdapter(
+                child: SizedBox(height: kBottomNavigationBarHeight + 38),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -91,26 +84,26 @@ class _SearchHistoryHeader extends ConsumerWidget {
   }
 }
 
-class _SearchHistory extends HookConsumerWidget {
+class _SearchHistory extends ConsumerWidget {
   const _SearchHistory();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final searchBar = ref.watch(searchBarControllerProvider);
     final history = ref.watch(filterHistoryProvider(searchBar.value));
+    // Newest first.
+    final entries = history.entries.toList().reversed.toList();
 
     return SliverList(
       delegate: SliverChildBuilderDelegate((context, index) {
-        final reversed = history.entries.length - 1 - index;
-        final entry = history.entries.elementAt(reversed);
+        final entry = entries[index];
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Dismissible(
             key: Key(entry.key.toString()),
             direction: DismissDirection.endToStart,
-            onDismissed: (direction) {
-              ref.read(searchHistoryStateProvider.notifier).delete(entry.key);
-            },
+            onDismissed: (_) =>
+                ref.read(searchHistoryStateProvider.notifier).delete(entry.key),
             background: Container(
               color: Colors.red,
               child: Row(
@@ -130,14 +123,12 @@ class _SearchHistory extends HookConsumerWidget {
                 text: entry.value.query,
                 server: entry.value.server,
               ),
-              onTap: (str) {
-                searchBar.submit(context, str);
-              },
+              onTap: (str) => searchBar.submit(context, str),
               onAdded: searchBar.appendTyped,
             ),
           ),
         );
-      }, childCount: history.entries.length),
+      }, childCount: entries.length),
     );
   }
 }
@@ -186,7 +177,7 @@ class _Suggestion extends HookConsumerWidget {
     useEffect(() {
       Future(() {
         if (searchBar.isOpen && suggestion is! LoadingFetchResult) {
-          ref.watch(suggestionStateProvider.notifier).get(searchBar.value);
+          ref.read(suggestionStateProvider.notifier).get(searchBar.value);
         }
       });
     }, [searchBar.isOpen]);
@@ -195,26 +186,27 @@ class _Suggestion extends HookConsumerWidget {
       return const SliverToBoxAdapter();
     }
 
+    Widget list(List<Suggestion> items) => SliverList(
+      delegate: SliverChildBuilderDelegate((context, index) {
+        final item = items[index];
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: _SuggestionEntryTile(
+            data: _SuggestionEntry(
+              isHistory: false,
+              text: item.name,
+              postCount: item.count,
+            ),
+            onTap: (str) => searchBar.submit(context, str),
+            onAdded: searchBar.appendTyped,
+          ),
+        );
+      }, childCount: items.length),
+    );
+
     return switch (suggestion) {
       IdleFetchResult() => const SliverToBoxAdapter(child: SizedBox.shrink()),
-      DataFetchResult(:final data) => SliverList(
-        delegate: SliverChildBuilderDelegate((context, index) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: _SuggestionEntryTile(
-              data: _SuggestionEntry(
-                isHistory: false,
-                text: data.elementAt(index).name,
-                postCount: data.elementAt(index).count,
-              ),
-              onTap: (str) {
-                searchBar.submit(context, str);
-              },
-              onAdded: searchBar.appendTyped,
-            ),
-          );
-        }, childCount: data.length),
-      ),
+      DataFetchResult(:final data) => list(data.toList()),
       LoadingFetchResult() => const SliverToBoxAdapter(
         child: SizedBox(
           height: 128,
@@ -264,7 +256,7 @@ class _ErrorSuggestion extends StatelessWidget {
 }
 
 class _SuggestionEntry {
-  _SuggestionEntry({
+  const _SuggestionEntry({
     this.text = '',
     this.postCount = 0,
     this.server = '',
@@ -285,8 +277,8 @@ class _SuggestionEntryTile extends StatelessWidget {
   });
 
   final _SuggestionEntry data;
-  final Function(String entry) onTap;
-  final Function(String entry) onAdded;
+  final ValueChanged<String> onTap;
+  final ValueChanged<String> onAdded;
 
   @override
   Widget build(BuildContext context) {
@@ -297,7 +289,7 @@ class _SuggestionEntryTile extends StatelessWidget {
       subtitle: data.server.isNotEmpty
           ? Text(context.t.suggestion.desc(serverName: data.server))
           : null,
-      onTap: () => onTap.call(data.text),
+      onTap: () => onTap(data.text),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -306,7 +298,7 @@ class _SuggestionEntryTile extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           IconButton(
-            onPressed: () => onAdded.call(data.text),
+            onPressed: () => onAdded(data.text),
             icon: const Icon(Icons.add, size: 22),
           ),
         ],

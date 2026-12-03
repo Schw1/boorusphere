@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:boorusphere/constant/app.dart';
 import 'package:boorusphere/data/repository/server/server_auth_store.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/utils/extensions/buildcontext.dart';
@@ -52,7 +53,7 @@ class Favicon extends ConsumerWidget {
             ? fallbackWidget
             : FutureBuilder<Uint8List?>(
                 future: FaviconLoader.load(
-                  'Boorusphere/${ref.read(versionRepoProvider).current}',
+                  userAgentOf(ref.read(versionRepoProvider).current),
                   uri,
                 ),
                 builder: (context, snapshot) {
@@ -259,6 +260,7 @@ class FaviconLoader {
     return head.startsWith('<!doctype html') || head.startsWith('<html');
   }
 
+  static final _whitespace = RegExp(r'\s+');
   static final _linkTag = RegExp(r'<link\b[^>]*>', caseSensitive: false);
   static final _rel = RegExp(
     r'''rel\s*=\s*["']([^"']*)["']''',
@@ -274,7 +276,7 @@ class FaviconLoader {
     final result = <String>[];
     for (final tag in _linkTag.allMatches(html).map((m) => m.group(0)!)) {
       final rel = _rel.firstMatch(tag)?.group(1)?.toLowerCase() ?? '';
-      if (!rel.split(RegExp(r'\s+')).any((r) => r.contains('icon'))) continue;
+      if (!rel.split(_whitespace).any((r) => r.contains('icon'))) continue;
       final href = _href.firstMatch(tag)?.group(1)?.trim();
       if (href == null || href.isEmpty) continue;
       if (href.toLowerCase().split('?').first.endsWith('.svg')) continue;

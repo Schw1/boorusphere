@@ -5,6 +5,7 @@ import 'package:boorusphere/data/repository/booru/entity/booru_error.dart';
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
+import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/provider/booru/entity/fetch_result.dart';
 import 'package:boorusphere/presentation/provider/booru/entity/page_data.dart';
@@ -45,19 +46,14 @@ class PageState extends _$PageState {
     return ref.read(serverStateProvider).getById(session.serverId);
   }
 
-  Iterable<String> get blockedTags {
-    return ref
-        .read(tagsBlockerStateProvider)
-        .values
-        .where((it) => it.serverId.isEmpty || it.serverId == _server.id)
-        .map((it) => it.name);
-  }
+  Set<String> get blockedTags =>
+      ref.read(tagsBlockerStateProvider).blockedOn(_server.id);
 
   void refreshBlockedTags() {
-    final blocked = blockedTags.toSet();
+    final blocked = blockedTags;
     _filteredPosts
       ..clear()
-      ..addAll(_posts.where((it) => !it.allTags.any(blocked.contains)));
+      ..addAll(_posts.where((it) => !it.hasAnyTag(blocked)));
 
     if (state is! DataFetchResult) return;
 
@@ -79,7 +75,7 @@ class PageState extends _$PageState {
     if (_server == Server.empty) return;
     final query = state.data.option.query;
     // Collected once per load; the getter walks the whole block list.
-    final blocked = blockedTags.toSet();
+    final blocked = blockedTags;
     if (query.toWordList().any(blocked.contains)) {
       state = FetchResult.error(state.data, error: BooruError.tagsBlocked);
       return;
@@ -134,10 +130,9 @@ class PageState extends _$PageState {
         _page++;
 
         final posts = res.where((it) => knownIds.add(it.id)).toList();
-        final displayedPosts = <Post>[];
-        displayedPosts.addAll(
-          posts.where((it) => !it.allTags.any(blocked.contains)),
-        );
+        final displayedPosts = posts
+            .where((it) => !it.hasAnyTag(blocked))
+            .toList();
         if (displayedPosts.isNotEmpty) {
           _posts.addAll(posts);
           _filteredPosts.addAll(displayedPosts);

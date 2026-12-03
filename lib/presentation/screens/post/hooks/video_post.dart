@@ -72,8 +72,6 @@ class _VideoPostHook extends Hook<VideoPostSource> {
 }
 
 class _VideoPostState extends HookState<VideoPostSource, _VideoPostHook> {
-  _VideoPostState();
-
   VideoPostSource source = VideoPostSource();
 
   Future<void> createController() async {

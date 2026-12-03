@@ -76,7 +76,7 @@ class Timeline extends ConsumerWidget {
   }
 }
 
-class _ThumbnailCard extends HookConsumerWidget {
+class _ThumbnailCard extends StatelessWidget {
   const _ThumbnailCard({
     required this.postdata,
     required this.controller,
@@ -96,7 +96,7 @@ class _ThumbnailCard extends HookConsumerWidget {
   final int gridSize;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final (index, post) = postdata;
 
     return AutoScrollTag(

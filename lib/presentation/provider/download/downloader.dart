@@ -1,7 +1,6 @@
 import 'package:boorusphere/data/dio/headers_factory.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/downloads/entity/download_entry.dart';
-import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/data/repository/server/server_auth_store.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/provider/booru/post_headers_factory.dart';
@@ -38,15 +37,15 @@ String downloadFileName(String url, {int postId = -1}) {
     decoded = raw; // a stray '%'
   }
   // an encoded '/' (%2F) must not turn the name into a path
-  decoded = decoded.replaceAll(RegExp(r'[/\\]'), '_');
+  decoded = decoded.replaceAll(_slashes, '_');
   var ext = p.extension(decoded);
   var base = p.basenameWithoutExtension(decoded);
   String clean(String s) =>
-      s.replaceAll(_unsafeChars, '_').replaceAll(RegExp('_{2,}'), '_').trim();
+      s.replaceAll(_unsafeChars, '_').replaceAll(_underscores, '_').trim();
   base = clean(base);
   ext = clean(ext);
-  if (!RegExp(r'^\.[\p{L}\p{N}]+$', unicode: true).hasMatch(ext)) ext = '';
-  if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(base)) {
+  if (!_extension.hasMatch(ext)) ext = '';
+  if (!_readable.hasMatch(base)) {
     base = postId >= 0 ? '$postId' : 'download';
   }
   // file systems take 255 bytes; letters of other scripts take up to 4
@@ -55,6 +54,10 @@ String downloadFileName(String url, {int postId = -1}) {
 }
 
 final _unsafeChars = RegExp(r'[^\p{L}\p{N}\p{M}\s.()_\-]+', unicode: true);
+final _slashes = RegExp(r'[/\\]');
+final _underscores = RegExp('_{2,}');
+final _extension = RegExp(r'^\.[\p{L}\p{N}]+$', unicode: true);
+final _readable = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
 class Downloader {
   Downloader(this.ref);
@@ -72,10 +75,7 @@ class Downloader {
 
     await sharedStorageHandle.init();
     final versionRepo = ref.read(versionRepoProvider);
-    final server = ref
-        .read(serverStateProvider)
-        .cast<Server?>()
-        .firstWhere((it) => it?.id == post.serverId, orElse: () => null);
+    final server = ref.read(serverStateProvider).findById(post.serverId);
     final authHeaders = server == null
         ? const <String, String>{}
         : ServerAuthStore.headersFor(server, fileUrl);
@@ -109,7 +109,7 @@ class Downloader {
     if (newId != null) {
       final newEntry = ref
           .read(downloadEntryStateProvider)
-          .firstWhere((it) => it.id == id, orElse: DownloadEntry.new)
+          .getById(id)
           .copyWith(id: newId);
 
       await ref.read(downloadEntryStateProvider.notifier).update(id, newEntry);

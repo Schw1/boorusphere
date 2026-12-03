@@ -25,14 +25,11 @@ class _PrecachePostsHook extends Hook<_Precacher> {
   final int range;
 
   @override
-  HookState<_Precacher, _PrecachePostsHook> createState() {
-    return _PrecachePostsState();
-  }
+  HookState<_Precacher, _PrecachePostsHook> createState() =>
+      _PrecachePostsState();
 }
 
 class _PrecachePostsState extends HookState<_Precacher, _PrecachePostsHook> {
-  _PrecachePostsState();
-
   Future<void> _precacheImagePost(Post post, bool og) async {
     if (!post.content.isPhoto || !context.mounted) return;
     final url = post.viewerUrl(loadOriginal: og);
@@ -57,21 +54,16 @@ class _PrecachePostsState extends HookState<_Precacher, _PrecachePostsHook> {
     }
   }
 
-  Iterable<Post> _postsInRange(int curr, int range) {
-    final prev = hook.posts.whereIndexed((index, element) {
-      return index < curr && index >= curr - range;
-    });
-
-    final next = hook.posts.whereIndexed((index, element) {
-      return index > curr && index <= curr + range;
-    });
-
-    return {...prev, ...next};
-  }
+  /// Up to [range] posts on each side of [curr], in order.
+  Iterable<Post> _postsInRange(int curr, int range) => {
+    ...hook.posts.whereIndexed(
+      (index, _) => index != curr && (index - curr).abs() <= range,
+    ),
+  };
 
   void _precachePosts(int i, bool showOG) {
     if (!context.mounted) return;
-    for (var post in _postsInRange(i, hook.range)) {
+    for (final post in _postsInRange(i, hook.range)) {
       _precacheImagePost(post, showOG);
     }
   }

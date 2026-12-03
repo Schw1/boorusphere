@@ -2,8 +2,6 @@ import 'package:boorusphere/presentation/utils/extensions/buildcontext.dart';
 import 'package:flutter/material.dart';
 
 class QuickBar extends StatelessWidget {
-  factory QuickBar({Key? key, Widget? title}) =>
-      QuickBar._(key: key, title: title);
   const QuickBar._({
     super.key,
     this.title,
@@ -82,7 +80,7 @@ class QuickBar extends StatelessWidget {
               Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(30),
-                  color: context.theme.colorScheme.surface,
+                  color: context.colorScheme.surface,
                 ),
                 padding: const EdgeInsets.all(8),
                 margin: const EdgeInsets.all(2),

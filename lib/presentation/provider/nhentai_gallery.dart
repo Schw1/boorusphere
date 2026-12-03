@@ -8,6 +8,11 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// Galleries already loaded this session, by `serverId:id`.
 final _cache = <String, NhentaiGallery>{};
 
+Options _jsonOptions() => Options(
+  headers: {'Accept': 'application/json'},
+  validateStatus: (it) => it == 200,
+);
+
 /// Pages, cover and tag names of an nhentai gallery post; null when the
 /// post isn't from nhentai or the gallery can't be loaded.
 final nhentaiGalleryProvider = FutureProvider.autoDispose
@@ -22,10 +27,7 @@ final nhentaiGalleryProvider = FutureProvider.autoDispose
           .read(dioProvider)
           .get(
             NhentaiGallery.galleryApiUrl(server!, post.id),
-            options: Options(
-              headers: {'Accept': 'application/json'},
-              validateStatus: (it) => it == 200,
-            ),
+            options: _jsonOptions(),
           );
       final gallery = NhentaiGallery.fromJson(res.data);
       if (gallery != null) _cache[key] = gallery;
@@ -43,10 +45,7 @@ final nhentaiRelatedProvider = FutureProvider.autoDispose
             .read(dioProvider)
             .get(
               NhentaiGallery.relatedApiUrl(server!, post.id),
-              options: Options(
-                headers: {'Accept': 'application/json'},
-                validateStatus: (it) => it == 200,
-              ),
+              options: _jsonOptions(),
             );
         return NhentaiJsonParser.parseRelated(
           server,

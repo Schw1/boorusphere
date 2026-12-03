@@ -198,16 +198,11 @@ class _Header extends StatelessWidget {
 }
 
 class _ThemeSwitcherButton extends ConsumerWidget {
-  IconData themeIconOf(ThemeMode mode) {
-    switch (mode) {
-      case ThemeMode.dark:
-        return Icons.brightness_2;
-      case ThemeMode.light:
-        return Icons.brightness_high;
-      default:
-        return Icons.brightness_auto;
-    }
-  }
+  IconData themeIconOf(ThemeMode mode) => switch (mode) {
+    ThemeMode.dark => Icons.brightness_2,
+    ThemeMode.light => Icons.brightness_high,
+    ThemeMode.system => Icons.brightness_auto,
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -44,15 +44,12 @@ class UserSettingsRepo implements SettingsRepo {
   Future<BackupItem> export() async {
     return BackupItem(
       key,
-      box.toMap().map((key, value) {
-        if (value is DownloadQuality) {
-          return MapEntry(key, value.name);
-        } else if (value is BooruRating) {
-          return MapEntry(key, value.name);
-        } else {
-          return MapEntry(key, value);
-        }
-      }),
+      box.toMap().map(
+        (key, value) => MapEntry(key, switch (value) {
+          DownloadQuality(:final name) || BooruRating(:final name) => name,
+          _ => value,
+        }),
+      ),
     );
   }
 

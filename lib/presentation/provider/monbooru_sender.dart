@@ -62,11 +62,10 @@ class MonbooruSender {
     var url = input.trim();
     if (url.isEmpty) return '';
     if (!url.contains('://')) url = 'http://$url';
-    while (url.endsWith('/')) {
-      url = url.substring(0, url.length - 1);
-    }
-    return url;
+    return url.replaceFirst(_trailingSlashes, '');
   }
+
+  static final _trailingSlashes = RegExp(r'/+$');
 
   static const _storage = FlutterSecureStorage(
     iOptions: IOSOptions(
@@ -154,9 +153,9 @@ class MonbooruSender {
 
   static const backupKey = 'monloader';
 
-  /// Only the monloader address goes into the backup; the token stays in the
-  /// Keychain and has to be entered again after restoring on another device.
-  /// The address; the token only with [withToken] ("Include login data").
+  /// The monloader address for a backup; the token only with [withToken]
+  /// ("Include login data"), otherwise it stays in the Keychain and has to
+  /// be entered again after restoring on another device.
   static Future<BackupItem> exportBackup({bool withToken = false}) async {
     final config = await load();
     return BackupItem(backupKey, {
@@ -190,8 +189,7 @@ class MonbooruSender {
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 20),
       validateStatus: (_) => true,
-      // The app strips Dart's default User-Agent (see CustomHttpClient).
-      headers: {'User-Agent': 'Boorusphere/${displayVersion('dev')}'},
+      headers: {'User-Agent': kUserAgent},
     ),
   );
 
@@ -202,12 +200,14 @@ class MonbooruSender {
       if (res.statusCode == 200) return null;
       return MonbooruError(MonbooruErrorKind.http, '${res.statusCode}');
     } catch (e) {
-      return MonbooruError(
-        MonbooruErrorKind.unreachable,
-        e is DioException ? e.message ?? e.type.name : '$e',
-      );
+      return _unreachable(e);
     }
   }
+
+  static MonbooruError _unreachable(Object e) => MonbooruError(
+    MonbooruErrorKind.unreachable,
+    e is DioException ? e.message ?? e.type.name : '$e',
+  );
 
   /// Queues [post] in monloader. Returns the job id on success.
   static Future<MonbooruSendResult> send(Post post) async {
@@ -239,12 +239,7 @@ class MonbooruSender {
       }
       return MonbooruSendResult.failed(errorOf(code, messageOf(res.data)));
     } catch (e) {
-      return MonbooruSendResult.failed(
-        MonbooruError(
-          MonbooruErrorKind.unreachable,
-          e is DioException ? e.message ?? e.type.name : '$e',
-        ),
-      );
+      return MonbooruSendResult.failed(_unreachable(e));
     }
   }
 
@@ -325,7 +320,7 @@ class MonbooruSender {
         return MonbooruJobLookup.found(MonbooruJob.fromJson(data));
       }
       return const MonbooruJobLookup.error();
-    } catch (e) {
+    } catch (_) {
       return const MonbooruJobLookup.error();
     }
   }
@@ -342,8 +337,11 @@ class MonbooruSender {
   static List<String> tagsFor(Post post) {
     final isGallery = post.pageCount > 0 && post.originalFile.isEmpty;
     if (isGallery) return const [];
-    final tags = post.tags.toSet().where((it) => it.isNotEmpty).toList();
-    return tags.length > maxTags ? tags.sublist(0, maxTags) : tags;
+    return post.tags
+        .toSet()
+        .where((it) => it.isNotEmpty)
+        .take(maxTags)
+        .toList();
   }
 
   static const maxTags = 64;
@@ -371,7 +369,15 @@ class MonbooruSender {
 }
 
 /// What came out of a monloader job, as far as the app cares.
-enum MonbooruOutcome { added, duplicate, skipped, failed }
+enum MonbooruOutcome {
+  added,
+  duplicate,
+  skipped,
+  failed;
+
+  /// The file is in Monbooru now: added, or it was there already.
+  bool get isInMonbooru => this == added || this == duplicate;
+}
 
 /// A monloader job (`GET /api/v1/queue/{id}`).
 class MonbooruJob {

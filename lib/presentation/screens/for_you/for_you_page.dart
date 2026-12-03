@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:auto_route/auto_route.dart';
@@ -6,7 +7,11 @@ import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/booru/parser/monbooru_json_parser.dart';
 import 'package:boorusphere/data/repository/booru/parser/nhentai_json_parser.dart';
 import 'package:boorusphere/data/repository/for_you.dart';
+import 'package:boorusphere/data/repository/for_you_feedback.dart';
+import 'package:boorusphere/data/repository/monbooru_library.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
+import 'package:boorusphere/data/repository/setting/entity/setting.dart';
+import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
@@ -15,6 +20,7 @@ import 'package:boorusphere/presentation/provider/settings/server_setting_state.
 import 'package:boorusphere/presentation/provider/stores.dart';
 import 'package:boorusphere/presentation/provider/tags_blocker_state.dart';
 import 'package:boorusphere/presentation/routes/app_router.gr.dart';
+import 'package:boorusphere/presentation/screens/for_you/for_you_rating.dart';
 import 'package:boorusphere/presentation/screens/home/search_session.dart';
 import 'package:boorusphere/presentation/utils/extensions/post.dart';
 import 'package:boorusphere/presentation/widgets/notice_card.dart';
@@ -26,19 +32,73 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
-/// Posts of the current server for the tags the user is into, taken from
-/// their favorites and what they sent to Monbooru. Each refresh picks a
-/// few of those tags anew.
+part 'for_you_sheets.dart';
+
+/// In which order the feed asks for each tag's posts: newest first, at
+/// random (from all of the tag's posts, old ones too), or some tags one
+/// way and some the other. Only for the feed; searches keep their own.
+enum ForYouOrder { newest, random, mixed }
+
 /// One search of the feed: a tag on a server, and the next page to load.
+/// A [discovered] tag is a new one the feed came across ([ForYou.discover]).
+/// A [random] search asks for a random order, kept by its [seed].
 class _Query {
-  _Query(this.tag, this.server, this.page);
+  _Query(
+    this.tag,
+    this.server,
+    this.page, {
+    this.discovered = false,
+    this.random = false,
+    this.seed = 0,
+  });
 
   final String tag;
   final Server server;
+  final bool discovered;
+  final bool random;
+  final int seed;
   int page;
   bool done = false;
 }
 
+/// What the feed learns from: posts the user likes, by where they come
+/// from.
+class _Basis {
+  const _Basis({
+    this.favorites = const [],
+    this.sent = const [],
+    this.library = const [],
+    this.liked = const [],
+  });
+
+  static const none = _Basis();
+
+  final List<Post> favorites;
+
+  /// Sent to Monbooru from the app.
+  final List<Post> sent;
+
+  /// A sample of the Monbooru library.
+  final List<Post> library;
+
+  /// With a thumbs up.
+  final List<Post> liked;
+
+  List<Post> get all => [...favorites, ...sent, ...library, ...liked];
+
+  _Basis where(bool Function(Post) test) => _Basis(
+    favorites: favorites.where(test).toList(),
+    sent: sent.where(test).toList(),
+    library: library.where(test).toList(),
+    liked: liked.where(test).toList(),
+  );
+}
+
+/// Posts of the current server for the tags the user is into, taken from
+/// their favorites, what they sent to Monbooru, their Monbooru library and
+/// what they gave a thumbs up. Each refresh picks a few of those tags
+/// anew, plus one the feed discovers among their results. The user can ask
+/// for more, less or none of a tag and hide posts.
 @RoutePage()
 class ForYouPage extends HookConsumerWidget {
   const ForYouPage({super.key, required this.session});
@@ -54,6 +114,22 @@ class ForYouPage extends HookConsumerWidget {
 
   /// Result pages a search starts at (one of the first few, at random).
   static const _startPages = 4;
+
+  /// How many of the user's tags a refresh searches: more make a more
+  /// varied feed.
+  /// nhentai turns away quick series of requests, so it gets fewer.
+  static int _pickCount(Server server, {required bool all}) => all
+      ? 10
+      : NhentaiJsonParser.isNhentai(server)
+      ? 4
+      : 8;
+
+  /// Discovered tags searched besides the picked ones: about one in five.
+  static int _discoverCount(int picked) => (picked / 4).ceil();
+
+  /// Searches sent at once; the rest wait, so a booru isn't asked too
+  /// much at the same time.
+  static const _parallel = 5;
 
   /// Boorus for "all servers": not nhentai (other tags) and not Monbooru
   /// (what's there is already saved).
@@ -78,26 +154,52 @@ class ForYouPage extends HookConsumerWidget {
     final error = useState(false);
     final noInterests = useState(false);
     final lastPicked = useRef<Set<String>>({});
+    // what the feed learned from, for the feedback sheet
+    final basis = useRef<_Basis>(_Basis.none);
+    // md5 of posts the user already has in Monbooru (that the feed knows
+    // of): left out of the feed
+    final owned = useRef<Set<String>>({});
+    final lastDiscovered = useRef<Set<String>>({});
     final random = useMemoized(Random.new);
+    final feedback = ref.watch(forYouFeedbackStoreProvider);
+    useListenable(feedback.changes);
+    final settingsRepo = ref.watch(settingsRepoProvider);
+    final order = useState(
+      ForYouOrder.values.asNameMap()[settingsRepo.get(
+            Setting.forYouOrder,
+            or: ForYouOrder.mixed.name,
+          )] ??
+          ForYouOrder.mixed,
+    );
 
-    Set<String> blockedTags(Server server) => ref
-        .read(tagsBlockerStateProvider)
-        .values
-        .where((it) => it.serverId.isEmpty || it.serverId == server.id)
-        .map((it) => it.name)
-        .toSet();
-
-    Future<List<Post>> source() async {
-      final history = await ref.read(monbooruHistoryStoreProvider).all();
-      return [
-        ...ref.read(favoritePostStateProvider),
-        for (final entry in history) entry.post,
-      ];
-    }
+    Set<String> blockedTags(Server server) =>
+        ref.read(tagsBlockerStateProvider).blockedOn(server.id);
 
     bool isNhentaiPost(Post post) {
       final s = servers.findById(post.serverId);
       return s != null && NhentaiJsonParser.isNhentai(s);
+    }
+
+    bool isMonbooruPost(Post post) {
+      final s = servers.findById(post.serverId);
+      return s != null && MonbooruJsonParser.isMonbooru(s);
+    }
+
+    /// What the feed learns from, each source on its own.
+    Future<_Basis> source() async {
+      final history = await ref.read(monbooruHistoryStoreProvider).all();
+      return _Basis(
+        favorites: [...ref.read(favoritePostStateProvider)],
+        sent: [for (final entry in history) entry.post],
+        library: await MonbooruLibrary.sample(
+          servers.where(MonbooruJsonParser.isMonbooru).toList(),
+          rating: ref.read(serverSettingStateProvider).searchRating,
+          random: random,
+          fetch: (server, option, page) =>
+              ref.read(imageboardRepoProvider(server)).getPage(option, page),
+        ),
+        liked: feedback.likedPosts(),
+      );
     }
 
     Future<List<Post>> fetch(_Query q) async {
@@ -109,6 +211,8 @@ class ForYouPage extends HookConsumerWidget {
           limit: settings.postLimit,
           searchRating: settings.searchRating,
           language: settings.searchLanguages[q.server.id] ?? '',
+          random: q.random,
+          seed: q.seed,
         ),
         n,
       )).toList();
@@ -122,54 +226,92 @@ class ForYouPage extends HookConsumerWidget {
         q.page++;
         if (result.isEmpty) q.done = true;
         final blocked = blockedTags(q.server);
-        return result.where((it) => !it.allTags.any(blocked.contains)).toList();
+        return result.where((it) => !it.hasAnyTag(blocked)).toList();
       } catch (_) {
         q.done = true;
         return const [];
       }
     }
 
+    /// Result pages of [list], at most [_parallel] searches at a time.
+    Future<List<List<Post>>> fetchAll(List<_Query> list) async => [
+      for (var i = 0; i < list.length; i += _parallel)
+        ...await Future.wait(list.skip(i).take(_parallel).map(fetch)),
+    ];
+
+    _Query query(
+      String tag,
+      Server server, {
+      bool discovered = false,
+      bool randomOrder = false,
+    }) => _Query(
+      tag,
+      server,
+      // newest first: start on one of the first pages, so a refresh doesn't
+      // show the same posts; at random, every page is another draw
+      discovered || randomOrder ? 0 : random.nextInt(_startPages),
+      discovered: discovered,
+      random: randomOrder,
+      seed: randomOrder ? 1 + random.nextInt(0x7ffffffe) : 0,
+    );
+
     Future<void> load({bool fresh = false}) async {
       if (loading.value && !fresh) return;
       loading.value = true;
       error.value = false;
+      final taste = feedback.taste();
+      final boorus = servers.where(_isBooru).toList();
+      var known = const <String>{};
       try {
         if (fresh) {
-          final boorus = servers.where(_isBooru).toList();
-          final everything = await source();
-          final List<Post> basis;
+          final sources = await source();
+          if (!context.mounted) return;
+          final bool Function(Post) counts;
           if (all) {
-            basis = everything.where((it) => !isNhentaiPost(it)).toList();
+            counts = (it) => !isNhentaiPost(it);
           } else if (NhentaiJsonParser.isNhentai(server)) {
-            basis = everything.where(isNhentaiPost).toList();
+            counts = isNhentaiPost;
           } else {
-            final same = everything
-                .where((it) => it.serverId == server.id)
-                .toList();
-            basis = same.length >= _minSameServer
+            // the Monbooru library goes with every booru
+            bool same(Post it) =>
+                it.serverId == server.id || isMonbooruPost(it);
+            counts = sources.all.where(same).length >= _minSameServer
                 ? same
-                : everything.where((it) => !isNhentaiPost(it)).toList();
+                : (it) => !isNhentaiPost(it);
           }
+          basis.value = sources.where(counts);
+          owned.value = {
+            for (final post in [...sources.sent, ...sources.library])
+              if (post.fileMd5.isNotEmpty) post.fileMd5,
+          };
+          final liked = basis.value.all;
+          known = {for (final post in liked) ...ForYou.tagsOf(post)};
           final interests = ForYou.interests(
-            basis,
+            liked,
             blocked: blockedTags(server),
+            taste: taste,
           );
           noInterests.value = interests.isEmpty;
           final tags = ForYou.pick(
             interests,
-            count: all ? 6 : 4,
+            count: _pickCount(server, all: all),
             avoid: lastPicked.value,
             random: random,
           );
           lastPicked.value = tags.toSet();
           posts.value = const [];
+          // mixed: every other tag at random (the tags come in random order)
           queries.value = [
-            for (final tag in tags)
+            for (final (i, tag) in tags.indexed)
               if (all ? boorus.isNotEmpty : server != Server.empty)
-                _Query(
+                query(
                   tag,
                   all ? boorus[random.nextInt(boorus.length)] : server,
-                  random.nextInt(_startPages),
+                  randomOrder: switch (order.value) {
+                    ForYouOrder.newest => false,
+                    ForYouOrder.random => true,
+                    ForYouOrder.mixed => i.isOdd,
+                  },
                 ),
           ];
         }
@@ -178,16 +320,87 @@ class ForYouPage extends HookConsumerWidget {
           error.value = posts.value.isEmpty && !noInterests.value;
           return;
         }
-        final results = await Future.wait(open.map(fetch));
+        final results = await fetchAll(open);
         if (!context.mounted) return;
+        if (fresh) {
+          // Something new among what the picked tags found is searched as
+          // well; with all servers, where its posts came from.
+          final found = ForYou.discover(
+            results.expand((it) => it),
+            known: known,
+            exclude: {
+              ...blockedTags(server),
+              ...taste.less,
+              ...taste.never,
+              ...taste.more,
+              // probably why posts were marked as not interesting
+              for (final (tag, _) in ForYou.suspects(
+                basis.value.all,
+                taste: taste,
+              ))
+                tag,
+              for (final q in queries.value) q.tag,
+            },
+          );
+          final tags = ForYou.pick(
+            found,
+            count: _discoverCount(queries.value.length),
+            top: 10,
+            avoid: lastDiscovered.value,
+            random: random,
+          );
+          lastDiscovered.value = tags.toSet();
+          Server serverOf(String tag) {
+            if (!all) return server;
+            for (final post in results.expand((it) => it)) {
+              if (!ForYou.tagsOf(post).contains(tag)) continue;
+              final found = servers.findById(post.serverId);
+              if (found != null) return found;
+            }
+            return boorus.isEmpty
+                ? server
+                : boorus[random.nextInt(boorus.length)];
+          }
+
+          // newest first, so it shows what's going on with it now, unless
+          // only random was asked for
+          final discovered = [
+            for (final tag in tags)
+              query(
+                tag,
+                serverOf(tag),
+                discovered: true,
+                randomOrder: order.value == ForYouOrder.random,
+              ),
+          ];
+          if (discovered.isNotEmpty) {
+            queries.value = [...queries.value, ...discovered];
+            results.addAll(await fetchAll(discovered));
+            if (!context.mounted) return;
+          }
+        }
         // a different order each time, so the same tag doesn't always lead
         results.shuffle(random);
+        // what's in Monbooru already isn't new (unless the feed is of
+        // Monbooru)
+        bool isOwned(Post post) =>
+            owned.value.contains(post.fileMd5) && !isMonbooruPost(post);
+        for (final (i, page) in results.indexed) {
+          results[i] = [
+            for (final post in page)
+              if (!isOwned(post)) post,
+          ];
+        }
         final favorites = {
           for (final post in ref.read(favoritePostStateProvider)) post.viewId,
         };
         final next = ForYou.mix(
           results,
-          seen: {...favorites, for (final it in posts.value) it.viewId},
+          seen: {
+            ...favorites,
+            ...feedback.hiddenKeys,
+            for (final it in posts.value) it.viewId,
+          },
         );
         posts.value = [...posts.value, ...next];
         error.value = posts.value.isEmpty;
@@ -195,6 +408,12 @@ class ForYouPage extends HookConsumerWidget {
         if (context.mounted) loading.value = false;
       }
     }
+
+    void search(_Query q) => context.router.push(
+      HomeRoute(
+        session: SearchSession(serverId: q.server.id, query: q.tag),
+      ),
+    );
 
     // The timeline controller calls the latest load.
     final loadRef = useRef(load);
@@ -206,8 +425,16 @@ class ForYouPage extends HookConsumerWidget {
     }, [server.id, chosen]);
 
     final t = context.t.forYou;
+    // Posts marked as not interesting or with a "never" tag are kept, so
+    // taking that back shows them again.
+    final hidden = feedback.hiddenKeys;
+    final never = feedback.tagsWith(ForYouTagChoice.never).toSet();
+    final visible = [
+      for (final post in posts.value)
+        if (!hidden.contains(post.viewId) && !post.hasAnyTag(never)) post,
+    ];
     final Widget body;
-    if (posts.value.isEmpty) {
+    if (visible.isEmpty) {
       body = loading.value
           ? const Center(child: CircularProgressIndicator())
           : Center(
@@ -217,7 +444,7 @@ class ForYouPage extends HookConsumerWidget {
                 children: Text(
                   noInterests.value
                       ? t.noInterests
-                      : error.value
+                      : error.value || posts.value.isNotEmpty
                       ? t.nothingFound
                       : '',
                 ),
@@ -225,7 +452,14 @@ class ForYouPage extends HookConsumerWidget {
             );
     } else {
       body = PostSelectionScope(
-        posts: () => posts.value,
+        posts: () => visible,
+        actions: [
+          PostSelectionAction(
+            icon: Icons.thumb_down_outlined,
+            tooltip: t.notInterested,
+            onPressed: (context, selected) => feedback.hide(selected),
+          ),
+        ],
         child: RefreshIndicator(
           onRefresh: () => load(fresh: true),
           child: CustomScrollView(
@@ -234,7 +468,7 @@ class ForYouPage extends HookConsumerWidget {
               SliverSafeArea(
                 sliver: SliverPadding(
                   padding: const EdgeInsets.all(10),
-                  sliver: Timeline(posts: posts.value),
+                  sliver: Timeline(posts: visible),
                 ),
               ),
               if (loading.value)
@@ -253,6 +487,7 @@ class ForYouPage extends HookConsumerWidget {
     return ProviderScope(
       overrides: [
         searchSessionProvider.overrideWith((ref) => session),
+        forYouRatingProvider.overrideWithValue(true),
         timelineControllerProvider.overrideWith(
           (ref) => TimelineController(
             scrollController: scrollController,
@@ -262,11 +497,7 @@ class ForYouPage extends HookConsumerWidget {
       ],
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            all
-                ? '${t.title} · ${t.allServers}'
-                : '${t.title} · ${server.name}',
-          ),
+          title: Text('${t.title} · ${all ? t.allServers : server.name}'),
           actions: [
             PopupMenuButton<String>(
               tooltip: t.servers,
@@ -288,6 +519,41 @@ class ForYouPage extends HookConsumerWidget {
                   ),
               ],
             ),
+            PopupMenuButton<ForYouOrder>(
+              tooltip: t.order,
+              icon: Icon(switch (order.value) {
+                ForYouOrder.newest => Icons.schedule,
+                ForYouOrder.random => Icons.shuffle,
+                ForYouOrder.mixed => Icons.shuffle_on_outlined,
+              }),
+              onSelected: (value) {
+                if (value == order.value) return;
+                order.value = value;
+                settingsRepo.put(Setting.forYouOrder, value.name);
+                load(fresh: true);
+              },
+              itemBuilder: (context) => [
+                for (final (value, label) in [
+                  (ForYouOrder.newest, t.orderNewest),
+                  (ForYouOrder.random, t.orderRandom),
+                  (ForYouOrder.mixed, t.orderMixed),
+                ])
+                  CheckedPopupMenuItem(
+                    value: value,
+                    checked: value == order.value,
+                    child: Text(label),
+                  ),
+              ],
+            ),
+            IconButton(
+              tooltip: t.feedback,
+              icon: const Icon(Icons.tune),
+              onPressed: () => _FeedbackSheet.show(
+                context,
+                basis: basis.value,
+                blocked: blockedTags(server),
+              ),
+            ),
             IconButton(
               tooltip: t.refresh,
               icon: const Icon(Icons.refresh),
@@ -307,17 +573,24 @@ class ForYouPage extends HookConsumerWidget {
                         for (final q in queries.value)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: ActionChip(
-                              label: Text(
-                                all ? '${q.tag} · ${q.server.name}' : q.tag,
-                              ),
-                              onPressed: () => context.router.push(
-                                HomeRoute(
-                                  session: SearchSession(
-                                    serverId: q.server.id,
-                                    query: q.tag,
-                                  ),
-                                ),
+                            child: _TagChip(
+                              query: q,
+                              showServer: all,
+                              choice: feedback.choiceOf(q.tag),
+                              onSearch: () => search(q),
+                              onOptions: () => _TagSheet.show(
+                                context,
+                                query: q,
+                                onSearch: () => search(q),
+                                onNever: () {
+                                  // not searched any further; its posts
+                                  // are left out above
+                                  q.done = true;
+                                  queries.value = [
+                                    for (final it in queries.value)
+                                      if (it != q) it,
+                                  ];
+                                },
                               ),
                             ),
                           ),

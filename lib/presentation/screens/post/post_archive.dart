@@ -17,7 +17,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// An archive (Monbooru CBZ) or gallery (nhentai) in the post viewer: the
 /// cover, plus a button that opens the reader.
-class PostArchive extends HookConsumerWidget {
+class PostArchive extends ConsumerWidget {
   const PostArchive({super.key, required this.post});
 
   final Post post;

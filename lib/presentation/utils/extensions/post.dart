@@ -5,13 +5,12 @@ import 'package:boorusphere/presentation/utils/entity/content.dart';
 import 'package:boorusphere/presentation/utils/entity/pixel_size.dart';
 
 extension PostExt on Post {
-  bool get hasCategorizedTags => [
-    ...tagsArtist,
-    ...tagsCharacter,
-    ...tagsCopyright,
-    ...tagsGeneral,
-    ...tagsMeta,
-  ].isNotEmpty;
+  bool get hasCategorizedTags =>
+      tagsArtist.isNotEmpty ||
+      tagsCharacter.isNotEmpty ||
+      tagsCopyright.isNotEmpty ||
+      tagsGeneral.isNotEmpty ||
+      tagsMeta.isNotEmpty;
 
   Set<String> get allTags => {
     ...tagsArtist,
@@ -23,6 +22,19 @@ extension PostExt on Post {
   };
 
   String get describeTags => allTags.join(' ');
+
+  /// Whether any tag of the post is one of [names] (e.g. blocked tags),
+  /// without collecting [allTags] first.
+  bool hasAnyTag(Set<String> names) =>
+      names.isNotEmpty &&
+      [
+        tagsArtist,
+        tagsCharacter,
+        tagsCopyright,
+        tagsGeneral,
+        tagsMeta,
+        tags,
+      ].any((list) => list.any(names.contains));
 
   double get aspectRatio {
     if (prescreensize.hasPixels) {

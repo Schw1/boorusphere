@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/booru/post_notes.dart';
 import 'package:boorusphere/presentation/provider/post_notes_state.dart';
@@ -17,9 +19,7 @@ class PostNotesOverlay extends HookConsumerWidget {
   /// Where the image is drawn in a box of [size] (BoxFit.contain).
   static Rect imageRect(Size size, double imageWidth, double imageHeight) {
     if (imageWidth <= 0 || imageHeight <= 0) return Offset.zero & size;
-    final scale = size.width / imageWidth < size.height / imageHeight
-        ? size.width / imageWidth
-        : size.height / imageHeight;
+    final scale = min(size.width / imageWidth, size.height / imageHeight);
     final w = imageWidth * scale, h = imageHeight * scale;
     return Rect.fromLTWH((size.width - w) / 2, (size.height - h) / 2, w, h);
   }

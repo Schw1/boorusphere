@@ -1,5 +1,6 @@
 import 'package:boorusphere/data/repository/booru/entity/booru_error.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
+import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/provider/booru/entity/fetch_result.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
@@ -62,10 +63,7 @@ class SuggestionState extends _$SuggestionState {
       final blocked = ref
           .read(tagsBlockerRepoProvider)
           .get()
-          .values
-          .where((it) => it.serverId.isEmpty || it.serverId == server.id)
-          .map((it) => it.name)
-          .toSet();
+          .blockedOn(server.id);
       final result = res.where((it) => !blocked.contains(it.name)).toList();
       result.sort((a, b) => b.count.compareTo(a.count));
       if (word != _lastWord) return;

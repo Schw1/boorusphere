@@ -44,13 +44,7 @@ class UiSettingState extends _$UiSettingState {
     return value;
   }
 
-  AppLocale? localeFromStr(String name) {
-    try {
-      return AppLocale.values.firstWhere((it) => it.name == name);
-    } on StateError {
-      return null;
-    }
-  }
+  AppLocale? localeFromStr(String name) => AppLocale.values.asNameMap()[name];
 
   Future<AppLocale?> setLocale(AppLocale? locale) async {
     final repo = ref.read(settingsRepoProvider);

@@ -48,7 +48,7 @@ class HomeSearchBar extends HookConsumerWidget {
       }
 
       final current = position.pixels;
-      final offset = (delta.value.first + current - delta.value.last);
+      final offset = delta.value.first + current - delta.value.last;
       final boundary = offset.clamp(-threshold, threshold);
       delta.value = [boundary, current];
     }, []);
@@ -143,7 +143,7 @@ class HomeSearchBar extends HookConsumerWidget {
     );
   }
 
-  static double innerHeight = kBottomNavigationBarHeight + 12;
+  static const innerHeight = kBottomNavigationBarHeight + 12;
 }
 
 class _SearchField extends HookConsumerWidget {
@@ -291,34 +291,12 @@ class _RatingIndicator extends ConsumerWidget {
       serverSettingStateProvider.select((it) => it.searchRating),
     );
 
-    String letter = 's';
-    switch (rating) {
-      case BooruRating.questionable:
-        letter = 'q';
-        break;
-      case BooruRating.sensitive:
-        letter = 'v';
-        break;
-      case BooruRating.explicit:
-        letter = 'e';
-        break;
-      default:
-        break;
-    }
-    Color color = Colors.green.shade800;
-    switch (rating) {
-      case BooruRating.questionable:
-        color = Colors.grey.shade800;
-        break;
-      case BooruRating.sensitive:
-        color = Colors.yellow.shade900;
-        break;
-      case BooruRating.explicit:
-        color = Colors.red.shade800;
-        break;
-      default:
-        break;
-    }
+    final (letter, color) = switch (rating) {
+      BooruRating.questionable => ('q', Colors.grey.shade800),
+      BooruRating.sensitive => ('v', Colors.yellow.shade900),
+      BooruRating.explicit => ('e', Colors.red.shade800),
+      _ => ('s', Colors.green.shade800),
+    };
     return Visibility(
       visible: rating != BooruRating.all,
       child: Container(
@@ -344,7 +322,7 @@ class _TrailingButton extends ConsumerWidget {
     final size = context.iconTheme.size ?? 24;
     final grid = ref.watch(uiSettingStateProvider.select((ui) => ui.grid));
 
-    backToTop() {
+    void backToTop() {
       scrollController?.animateTo(
         0,
         duration: const Duration(milliseconds: 700),

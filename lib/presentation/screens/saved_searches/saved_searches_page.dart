@@ -82,9 +82,7 @@ class SavedSearchesPage extends HookConsumerWidget {
                   for (final search in searches)
                     _Tile(
                       search: search,
-                      serverName: servers.findById(search.serverId)?.name,
-                      homepage:
-                          servers.findById(search.serverId)?.homepage ?? '',
+                      server: servers.findById(search.serverId),
                     ),
                 ],
               ),
@@ -97,30 +95,30 @@ class SavedSearchesPage extends HookConsumerWidget {
 }
 
 class _Tile extends ConsumerWidget {
-  const _Tile({
-    required this.search,
-    required this.serverName,
-    required this.homepage,
-  });
+  const _Tile({required this.search, required this.server});
 
   final SavedSearch search;
 
   /// null when the server was removed
-  final String? serverName;
-  final String homepage;
+  final Server? server;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t.savedSearches;
     final count = search.newCount;
+    final serverName = server?.name;
     final subtitle = serverName == null
         ? t.serverMissing
         : search.canCount
-        ? serverName!
-        : '${serverName!} · ${t.noCount}';
+        ? serverName
+        : '$serverName · ${t.noCount}';
 
     return ListTile(
-      leading: Favicon(url: homepage, shape: BoxShape.circle, iconSize: 21),
+      leading: Favicon(
+        url: server?.homepage ?? '',
+        shape: BoxShape.circle,
+        iconSize: 21,
+      ),
       title: Text(
         SavedSearchesPage._label(context, search.query),
         maxLines: 2,
@@ -144,17 +142,15 @@ class _Tile extends ConsumerWidget {
           ),
         ],
       ),
-      enabled: serverName != null,
-      onTap: () {
-        context.router.push(
-          HomeRoute(
-            session: SearchSession(
-              serverId: search.serverId,
-              query: search.query,
-            ),
+      enabled: server != null,
+      onTap: () => context.router.push(
+        HomeRoute(
+          session: SearchSession(
+            serverId: search.serverId,
+            query: search.query,
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 

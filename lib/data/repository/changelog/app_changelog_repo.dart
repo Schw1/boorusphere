@@ -10,9 +10,7 @@ class AppChangelogRepo implements ChangelogRepo {
   final Dio client;
 
   @override
-  Future<String> get() async {
-    return await bundle.loadString(fileName);
-  }
+  Future<String> get() => bundle.loadString(fileName);
 
   @override
   Future<String> fetch() async {

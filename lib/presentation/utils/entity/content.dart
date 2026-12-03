@@ -15,14 +15,12 @@ class Content {
 
 extension ContentExt on String {
   Content asContent() {
-    PostType type;
-    if (mimeType.startsWith('video')) {
-      type = PostType.video;
-    } else if (mimeType.startsWith('image')) {
-      type = PostType.photo;
-    } else {
-      type = PostType.unsupported;
-    }
+    final mime = mimeType;
+    final type = mime.startsWith('video')
+        ? PostType.video
+        : mime.startsWith('image')
+        ? PostType.photo
+        : PostType.unsupported;
     return Content(type: type, url: this);
   }
 }

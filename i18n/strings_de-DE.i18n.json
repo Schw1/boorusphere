@@ -418,10 +418,55 @@
   "for_you": {
     "title": "Für dich",
     "refresh": "Andere Tags",
-    "no_interests": "Favorisiere ein paar Posts oder schick welche an Monbooru: Aus ihren Tags lernt der Feed, was dir gefällt.",
+    "no_interests": "Favorisiere ein paar Posts, schick welche an Monbooru oder füge dein Monbooru als Server hinzu: Aus ihren Tags lernt der Feed, was dir gefällt.",
     "nothing_found": "Für die gewählten Tags wurde nichts gefunden. Tippe auf Aktualisieren für andere.",
     "servers": "Server",
-    "all_servers": "Alle Server"
+    "all_servers": "Alle Server",
+    "options": "Optionen für diesen Tag",
+    "search": "Danach suchen",
+    "more": "Mehr davon",
+    "less": "Weniger davon",
+    "forget": "Auswahl vergessen",
+    "discovered": "Neu für dich: kommt oft zusammen mit dem vor, was dir gefällt",
+    "not_interested": "Nicht interessiert",
+    "feedback": "Dein Feedback",
+    "feedback_more": "Mehr davon",
+    "feedback_less": "Weniger davon",
+    "feedback_hidden": {
+      "one": "${n} Post als nicht interessant markiert",
+      "other": "${n} Posts als nicht interessant markiert"
+    },
+    "show_again": "Wieder zeigen",
+    "feedback_empty": "Noch nichts. Tippe auf den Knopf an einem Tag über dem Feed für mehr, weniger oder gar nichts davon. Im Post gibt es die Daumen am Rand, oder drücke im Feed lange auf Posts und wähle „Nicht interessiert“.",
+    "never": "Nie zeigen",
+    "like": "Gefällt mir: zählt wie ein Favorit, ohne einer zu sein",
+    "feedback_never": "Nie gezeigt",
+    "feedback_liked": {
+      "one": "${n} Post mit Daumen hoch",
+      "other": "${n} Posts mit Daumen hoch"
+    },
+    "forget_all": "Alle vergessen",
+    "order": "Reihenfolge",
+    "order_newest": "Neueste zuerst",
+    "order_random": "Zufällig",
+    "order_mixed": "Gemischt",
+    "learned_from": {
+      "one": "Gelernt aus ${n} Post",
+      "other": "Gelernt aus ${n} Posts"
+    },
+    "learned_favorites": {
+      "one": "${n} Favorit",
+      "other": "${n} Favoriten"
+    },
+    "learned_sent": "${n} an Monbooru geschickt",
+    "learned_library": "${n} aus deiner Monbooru-Bibliothek",
+    "learned_liked": "${n} mit Daumen hoch",
+    "suspects": "Oft bei Daumen runter",
+    "suspects_desc": "Stehen in mehreren Posts, die dich nicht interessiert haben, aber kaum in dem, was dir gefällt: wahrscheinlich der Grund. Sie werden nicht als neue Tags vorgeschlagen.",
+    "suspect_count": {
+      "one": "In ${n} Post mit Daumen runter",
+      "other": "In ${n} Posts mit Daumen runter"
+    }
   },
   "relations": {
     "title": "Verwandte Posts",

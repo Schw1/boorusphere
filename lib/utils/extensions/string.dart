@@ -32,10 +32,10 @@ extension StringExt on String {
     return Uri.parse(this);
   }
 
-  List<String> toWordList() {
-    return replaceAll(
-      RegExp('\\s+'),
-      ' ',
-    ).trim().split(' ').where((it) => it.isNotEmpty).toList();
-  }
+  List<String> toWordList() => [
+    for (final word in this.split(_whitespace))
+      if (word.isNotEmpty) word,
+  ];
 }
+
+final _whitespace = RegExp(r'\s+');

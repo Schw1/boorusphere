@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' show max;
 
+import 'package:boorusphere/utils/extensions/string.dart';
 import 'package:hive_ce/hive.dart';
 
 /// A search kept for later, with how many posts are new since it was last
@@ -40,8 +41,7 @@ class SavedSearch {
 
   String get key => keyOf(serverId, query);
 
-  static String normalize(String query) =>
-      query.trim().split(RegExp(r'\s+')).where((it) => it.isNotEmpty).join(' ');
+  static String normalize(String query) => query.toWordList().join(' ');
 
   static String keyOf(String serverId, String query) =>
       '$serverId\n${normalize(query)}';
@@ -164,8 +164,6 @@ class SavedSearchStore {
   /// Opens the box; call once at startup, before [fromOpenBox].
   static Future<void> openBox() => Hive.openBox<String>(boxName);
 
-  Future<Box<String>> open() async => _box;
-
   /// All saved searches, oldest first (the order they were saved in).
   List<SavedSearch> all() {
     final result = <SavedSearch>[];
@@ -181,8 +179,8 @@ class SavedSearchStore {
     return result;
   }
 
-  Future<void> put(SavedSearch search) async =>
-      (await open()).put(search.key, jsonEncode(search.toJson()));
+  Future<void> put(SavedSearch search) =>
+      _box.put(search.key, jsonEncode(search.toJson()));
 
   /// For backups: all searches as JSON.
   List<Map<String, dynamic>> export() => [for (final it in all()) it.toJson()];
@@ -190,14 +188,12 @@ class SavedSearchStore {
   /// Restores [export]ed searches. Ones already here keep their state.
   Future<void> import(Object? data) async {
     if (data is! List) return;
-    final box = await open();
     for (final json in data) {
       final search = SavedSearch.fromJson(json);
-      if (search == null || box.containsKey(search.key)) continue;
+      if (search == null || _box.containsKey(search.key)) continue;
       await put(search);
     }
   }
 
-  Future<void> remove(SavedSearch search) async =>
-      (await open()).delete(search.key);
+  Future<void> remove(SavedSearch search) => _box.delete(search.key);
 }

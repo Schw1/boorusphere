@@ -20,18 +20,19 @@ class ExpandableGroupListView<T, E> extends StatelessWidget {
   final bool ungroup;
   final bool expanded;
 
-  Map<E, Iterable<T>> get grouped {
-    return groupBy(items, groupedBy);
-  }
-
   @override
   Widget build(BuildContext context) {
+    // Shown last first; grouped once per build, not for every row.
+    final list = items.toList().reversed.toList();
+    final List<MapEntry<E, List<T>>> groups = ungroup
+        ? []
+        : groupBy(items, groupedBy).entries.toList().reversed.toList();
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 48),
-      itemCount: ungroup ? items.length : grouped.length,
+      itemCount: ungroup ? list.length : groups.length,
       itemBuilder: (context, index) {
         if (!ungroup) {
-          final group = grouped.entries.atReverse(index);
+          final group = groups[index];
           return Theme(
             data: context.theme.copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
@@ -43,14 +44,8 @@ class ExpandableGroupListView<T, E> extends StatelessWidget {
           );
         }
 
-        return itemBuilder(items.atReverse(index));
+        return itemBuilder(list[index]);
       },
     );
-  }
-}
-
-extension _IterableExt<T> on Iterable<T> {
-  T atReverse(int index) {
-    return elementAt(length - index - 1);
   }
 }

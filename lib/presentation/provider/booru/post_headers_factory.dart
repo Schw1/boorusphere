@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:boorusphere/data/dio/headers_factory.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
-import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/data/repository/server/server_auth_store.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
@@ -34,10 +33,7 @@ Map<String, String> postHeadersFactory(
       .build();
 
   // Servers with an API token (e.g. Monbooru) also need it for media.
-  final server = ref
-      .watch(serverStateProvider)
-      .cast<Server?>()
-      .firstWhere((it) => it?.id == post.serverId, orElse: () => null);
+  final server = ref.watch(serverStateProvider).findById(post.serverId);
   if (server != null) {
     headers.addAll(ServerAuthStore.headersFor(server, post.content.url));
   }

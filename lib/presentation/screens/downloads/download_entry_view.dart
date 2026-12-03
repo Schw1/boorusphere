@@ -31,39 +31,27 @@ class DownloadEntryView extends ConsumerWidget {
   final DownloadEntry entry;
   final bool groupByServer;
 
-  IconData _buildStatusIcon(DownloadProgress progress, bool isFileExists) {
-    switch (progress.status) {
-      case DownloadStatus.downloaded:
-        return isFileExists
-            ? Icons.download_done_rounded
-            : Icons.error_outline_rounded;
-      case DownloadStatus.downloading:
-        return Icons.downloading_rounded;
-      case DownloadStatus.canceled:
-      case DownloadStatus.failed:
-        return Icons.cancel_rounded;
-      default:
-        return Icons.file_open;
-    }
-  }
+  IconData _buildStatusIcon(
+    DownloadProgress progress,
+    bool isFileExists,
+  ) => switch (progress.status) {
+    DownloadStatus.downloaded =>
+      isFileExists ? Icons.download_done_rounded : Icons.error_outline_rounded,
+    DownloadStatus.downloading => Icons.downloading_rounded,
+    DownloadStatus.canceled || DownloadStatus.failed => Icons.cancel_rounded,
+    _ => Icons.file_open,
+  };
 
   Color _buildStatusColor(
     ColorScheme scheme,
     DownloadProgress progress,
     bool isFileExists,
-  ) {
-    switch (progress.status) {
-      case DownloadStatus.downloaded:
-        return isFileExists
-            ? Colors.lightBlueAccent
-            : scheme.onSurface.withAlpha(125);
-      case DownloadStatus.canceled:
-      case DownloadStatus.failed:
-        return Colors.pinkAccent;
-      default:
-        return scheme.onSurface;
-    }
-  }
+  ) => switch (progress.status) {
+    DownloadStatus.downloaded =>
+      isFileExists ? Colors.lightBlueAccent : scheme.onSurface.withAlpha(125),
+    DownloadStatus.canceled || DownloadStatus.failed => Colors.pinkAccent,
+    _ => scheme.onSurface,
+  };
 
   String _buildStatusDesc(
     BuildContext context,
@@ -75,22 +63,15 @@ class DownloadEntryView extends ConsumerWidget {
     }
 
     final status = context.t.downloads.status;
-    switch (progress.status) {
-      case DownloadStatus.pending:
-        return status.pending;
-      case DownloadStatus.downloading:
-        return status.downloading;
-      case DownloadStatus.downloaded:
-        return status.downloaded;
-      case DownloadStatus.failed:
-        return status.failed;
-      case DownloadStatus.canceled:
-        return status.canceled;
-      case DownloadStatus.paused:
-        return status.paused;
-      default:
-        return status.empty;
-    }
+    return switch (progress.status) {
+      DownloadStatus.pending => status.pending,
+      DownloadStatus.downloading => status.downloading,
+      DownloadStatus.downloaded => status.downloaded,
+      DownloadStatus.failed => status.failed,
+      DownloadStatus.canceled => status.canceled,
+      DownloadStatus.paused => status.paused,
+      _ => status.empty,
+    };
   }
 
   @override
@@ -231,16 +212,12 @@ class _EntryPopupMenu extends ConsumerWidget {
                 await downloader.clear(id: entry.id);
               },
             );
-            break;
           case 'retry':
             downloader.retry(id: entry.id);
-            break;
           case 'cancel':
             downloader.cancel(id: entry.id);
-            break;
           case 'clear':
             downloader.clear(id: entry.id);
-            break;
           case 'show-detail':
             context.router.push(
               PostDetailsRoute(
@@ -248,9 +225,6 @@ class _EntryPopupMenu extends ConsumerWidget {
                 session: ref.read(searchSessionProvider),
               ),
             );
-            break;
-          default:
-            break;
         }
       },
       itemBuilder: (context) {

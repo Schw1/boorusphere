@@ -17,42 +17,23 @@ enum BooruRating {
   @HiveField(3)
   explicit;
 
-  String describe(BuildContext context) {
-    switch (this) {
-      case BooruRating.safe:
-        return context.t.rating.safe;
-      case BooruRating.questionable:
-        return context.t.rating.questionable;
-      case BooruRating.explicit:
-        return context.t.rating.explicit;
-      case BooruRating.sensitive:
-        return context.t.rating.sensitive;
-      default:
-        return '';
-    }
-  }
+  String describe(BuildContext context) => switch (this) {
+    BooruRating.safe => context.t.rating.safe,
+    BooruRating.questionable => context.t.rating.questionable,
+    BooruRating.explicit => context.t.rating.explicit,
+    BooruRating.sensitive => context.t.rating.sensitive,
+    BooruRating.all => '',
+  };
 
   bool get isExplicit => this == BooruRating.explicit;
 
-  static BooruRating parse(String metadata) {
-    switch (metadata) {
-      case 'sensitive':
-        return BooruRating.sensitive;
-      case 'explicit':
-      case 'e':
-        return BooruRating.explicit;
-      case 'safe':
-      case 's':
-        return BooruRating.safe;
-      default:
-        return BooruRating.questionable;
-    }
-  }
+  static BooruRating parse(String metadata) => switch (metadata) {
+    'sensitive' => BooruRating.sensitive,
+    'explicit' || 'e' => BooruRating.explicit,
+    'safe' || 's' => BooruRating.safe,
+    _ => BooruRating.questionable,
+  };
 
-  static BooruRating fromName(String name) {
-    return BooruRating.values.firstWhere(
-      (it) => it.name == name,
-      orElse: () => BooruRating.safe,
-    );
-  }
+  static BooruRating fromName(String name) =>
+      BooruRating.values.asNameMap()[name] ?? BooruRating.safe;
 }

@@ -35,17 +35,11 @@ class SharedStorageHandle {
 
   final String downloadPath;
 
-  String get path {
-    return p.join(downloadPath, 'Boorusphere');
-  }
+  String get path => p.join(downloadPath, 'Boorusphere');
 
-  File get _nomedia {
-    return File(p.join(path, '.nomedia'));
-  }
+  File get _nomedia => File(p.join(path, '.nomedia'));
 
-  bool get isHidden {
-    return _nomedia.existsSync();
-  }
+  bool get isHidden => _nomedia.existsSync();
 
   Future<void> init() async {
     if (Platform.isAndroid) {
@@ -54,7 +48,7 @@ class SharedStorageHandle {
     final dir = Directory(path);
     if (!dir.existsSync()) {
       try {
-        Directory(path).createSync();
+        dir.createSync();
       } catch (e) {
         _log.w('init: cannot create $path: $e');
       }
@@ -77,8 +71,8 @@ class SharedStorageHandle {
       return file.existsSync();
     } catch (e) {
       _log.w('fileExists($relativePath): $e');
+      return false;
     }
-    return false;
   }
 
   Future<void> rescan() async {

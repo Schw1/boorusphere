@@ -16,18 +16,12 @@ class SlideFadeVisibility extends StatelessWidget {
   final HidingDirection direction;
   final Duration duration;
 
-  Offset get endOffset {
-    switch (direction) {
-      case HidingDirection.toBottom:
-        return const Offset(0, 1);
-      case HidingDirection.toTop:
-        return const Offset(0, -1);
-      case HidingDirection.toStart:
-        return const Offset(-1, 0);
-      case HidingDirection.toEnd:
-        return const Offset(1, 0);
-    }
-  }
+  Offset get endOffset => switch (direction) {
+    HidingDirection.toBottom => const Offset(0, 1),
+    HidingDirection.toTop => const Offset(0, -1),
+    HidingDirection.toStart => const Offset(-1, 0),
+    HidingDirection.toEnd => const Offset(1, 0),
+  };
 
   @override
   Widget build(BuildContext context) {

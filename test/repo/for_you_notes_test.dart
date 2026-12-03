@@ -30,21 +30,22 @@ void main() {
       );
     });
 
-    test('interests: counted per post, rare and common ones dropped', () {
+    test('interests: counted per post, common ones dropped', () {
       final posts = [
         for (var i = 0; i < 10; i++)
           _post(i, [
             '1girl',
             if (i < 4) 'cat_ears',
             if (i < 2) 'glasses',
-            if (i == 0) 'once',
+            if (i == 1) 'once',
             if (i < 3) 'blocked_tag',
           ]),
         // same post again (favorite and sent): counted once
         _post(0, ['cat_ears', 'glasses']),
       ];
       final interests = ForYou.interests(posts, blocked: {'blocked_tag'});
-      expect(interests, [('cat_ears', 4), ('glasses', 2)]);
+      // 1girl is in every post; a tag of one post counts too
+      expect(interests, [('cat_ears', 4.0), ('glasses', 2.0), ('once', 1.0)]);
     });
 
     test('pick: different tags, at most the pool', () {
@@ -58,6 +59,13 @@ void main() {
         'c',
       });
       expect(ForYou.pick(const []), isEmpty);
+      // every tag can come up, unless only the top ones are asked for
+      final forty = [for (var i = 0; i < 40; i++) ('t$i', 40 - i)];
+      expect(ForYou.pick(forty, count: 40, random: Random(4)), hasLength(40));
+      expect(
+        ForYou.pick(forty, count: 40, top: 10, random: Random(4)).toSet(),
+        {for (var i = 0; i < 10; i++) 't$i'},
+      );
       // the last pick is avoided while there are enough others
       final many = [for (var i = 0; i < 10; i++) ('t$i', 10 - i)];
       for (var seed = 0; seed < 20; seed++) {
@@ -86,6 +94,135 @@ void main() {
       final b = [_post(2, []), _post(4, [])];
       final mixed = ForYou.mix([a, b], seen: {'3-Danbooru'});
       expect(mixed.map((it) => it.id), [1, 2, 4]);
+    });
+
+    group('taste', () {
+      final posts = [
+        for (var i = 0; i < 5; i++)
+          _post(i, [
+            'cat_ears',
+            if (i < 3) 'glasses',
+            if (i < 2) 'hat',
+            if (i < 2) 'scarf',
+          ]),
+      ];
+
+      test('not interested posts count against their tags in proportion', () {
+        final interests = ForYou.interests(
+          posts,
+          taste: const ForYouTaste(
+            disliked: {'cat_ears': 2, 'hat': 1, 'scarf': 2},
+            dislikedPosts: 2,
+          ),
+        );
+        // n liked, d not: n × n / (n + d)
+        expect(interests.map((it) => it.$1), [
+          'cat_ears',
+          'glasses',
+          'hat',
+          'scarf',
+        ]);
+        expect(interests[0].$2, closeTo(25 / 7, 1e-9));
+        expect(interests[1].$2, 3.0);
+        expect(interests[2].$2, closeTo(4 / 3, 1e-9));
+        // two liked, two thumbs down: still there, at half
+        expect(interests[3].$2, 1.0);
+      });
+
+      test('suspects: often in thumbs down, hardly in what is liked', () {
+        final liked = [
+          for (var i = 0; i < 10; i++)
+            _post(i, [
+              'cat_ears',
+              if (i == 0) 'muscular',
+              if (i < 5) 'glasses',
+            ]),
+        ];
+        final suspects = ForYou.suspects(
+          liked,
+          blocked: {'blocked'},
+          taste: const ForYouTaste(
+            less: {'hat'},
+            disliked: {
+              'muscular': 4,
+              'gore': 3,
+              'glasses': 6,
+              'rare': 2,
+              'everywhere': 9,
+              'hat': 5,
+              'blocked': 5,
+            },
+            dislikedPosts: 10,
+          ),
+        );
+        // glasses is liked too often, rare is too rare, everywhere too
+        // general, hat already less, blocked blocked
+        expect(suspects, [('muscular', 4), ('gore', 3)]);
+        expect(ForYou.suspects(liked), isEmpty);
+      });
+
+      test('more counts more, less counts less, never not at all', () {
+        final interests = ForYou.interests(
+          posts,
+          blocked: {'blocked'},
+          taste: const ForYouTaste(
+            less: {'glasses'},
+            never: {'scarf'},
+            more: {'hat', 'discovered', 'blocked'},
+          ),
+        );
+        expect(interests, [
+          ('hat', 2.0 * ForYou.moreFactor),
+          ('cat_ears', 5.0),
+          ('discovered', 1.0 * ForYou.moreFactor),
+          ('glasses', 3 * ForYou.lessFactor),
+        ]);
+      });
+
+      test('more: at least as much as the 5th most common tag', () {
+        final many = [
+          for (var i = 0; i < 20; i++)
+            _post(i, [
+              for (var tag = 0; tag < 10; tag++)
+                if (i < 10 - tag) 't$tag',
+            ]),
+        ];
+        final interests = ForYou.interests(
+          many,
+          taste: const ForYouTaste(more: {'new', 't8'}),
+        );
+        // t4 is in 6 posts
+        expect(interests, contains(('new', 6.0)));
+        expect(interests, contains(('t8', 6.0)));
+      });
+    });
+
+    test('discover: new tags of the feed, named ones first', () {
+      Post named(int id, List<String> tags, {List<String> artist = const []}) =>
+          Post(id: id, serverId: 'Danbooru', tags: tags, tagsArtist: artist);
+      final results = [
+        // an older copy of post 0: the later one counts
+        named(0, ['umbrella']),
+        for (var i = 0; i < 10; i++)
+          named(
+            i,
+            [
+              'cat_ears',
+              'everywhere',
+              if (i < 3) 'some_artist',
+              if (i < 4) 'umbrella',
+              if (i < 2) 'too_rare',
+              if (i < 3) 'blocked',
+            ],
+            artist: [if (i < 3) 'Some_Artist'],
+          ),
+      ];
+      expect(
+        ForYou.discover(results, known: {'cat_ears'}, exclude: {'blocked'}),
+        // everywhere: in more than 40 % of the posts, too general
+        [('some_artist', 6), ('umbrella', 4)],
+      );
+      expect(ForYou.discover(const []), isEmpty);
     });
   });
 

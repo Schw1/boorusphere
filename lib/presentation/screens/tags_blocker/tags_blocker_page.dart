@@ -42,10 +42,9 @@ class _TagsBlockerContent extends HookConsumerWidget {
                 controller: controller,
                 enableIMEPersonalizedLearning: !imeIncognito,
                 onSubmitted: (value) {
-                  final values = value.toWordList();
                   ref
                       .read(tagsBlockerStateProvider.notifier)
-                      .pushAll(tags: values);
+                      .pushAll(tags: value.toWordList());
                   controller.clear();
                 },
                 decoration: InputDecoration(
@@ -69,9 +68,8 @@ class _TagsBlockerContent extends HookConsumerWidget {
             title: Text(tag.value.name),
             leading: const Icon(Icons.block),
             trailing: IconButton(
-              onPressed: () {
-                ref.read(tagsBlockerStateProvider.notifier).delete(tag.key);
-              },
+              onPressed: () =>
+                  ref.read(tagsBlockerStateProvider.notifier).delete(tag.key),
               icon: const Icon(Icons.close),
             ),
           ),

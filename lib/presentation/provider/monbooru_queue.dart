@@ -47,9 +47,7 @@ class MonbooruPostState {
 
   bool get isInMonbooru =>
       status == MonbooruPostStatus.present ||
-      (status == MonbooruPostStatus.done &&
-          (outcome == MonbooruOutcome.added ||
-              outcome == MonbooruOutcome.duplicate));
+      (status == MonbooruPostStatus.done && (outcome?.isInMonbooru ?? false));
 }
 
 /// Outcome of one send, reported when its job has finished (or polling gave
@@ -73,6 +71,9 @@ class MonbooruSendReport {
   /// Queued, but the result is unknown (token without `read` scope, or the
   /// job did not finish in time).
   final bool unconfirmed;
+
+  /// Sending failed, or monloader could not add the post.
+  bool get isFailure => error != null || outcome == MonbooruOutcome.failed;
 }
 
 /// Summary of a batch send.
@@ -176,19 +177,6 @@ class MonbooruQueue {
     return null;
   }
 
-  /// `gallery=<name>` from the server's URL suffix, if any.
-  static String? galleryOf(Server server) {
-    final suffix = server.urlSuffix.trim();
-    if (suffix.isEmpty) return null;
-    final query = suffix.replaceFirst(RegExp(r'^[?&]+'), '');
-    try {
-      final gallery = Uri.splitQueryString(query)['gallery'];
-      return gallery == null || gallery.isEmpty ? null : gallery;
-    } catch (_) {
-      return null;
-    }
-  }
-
   /// Whether [post] is already in Monbooru: true/false, or null when it
   /// can't be told (no Monbooru server, no md5, request failed).
   Future<bool?> check(Post post, Iterable<Server> servers) async {
@@ -224,8 +212,8 @@ class MonbooruQueue {
   }
 
   Future<bool?> _query(Server server, String md5) async {
-    final api = server.apiAddress.replaceFirst(RegExp(r'/+$'), '');
-    final gallery = galleryOf(server);
+    final api = server.apiBase;
+    final gallery = MonbooruJsonParser.galleryOf(server);
     final url = '$api/api/v1/images/search';
     try {
       final res =
@@ -241,9 +229,7 @@ class MonbooruQueue {
             options: Options(
               headers: {
                 'Accept': 'application/json',
-                // The app strips Dart's default User-Agent; some proxies in front
-                // of Monbooru reject requests without one.
-                'User-Agent': 'Boorusphere/${displayVersion('dev')}',
+                'User-Agent': kUserAgent,
                 ...ServerAuthStore.headersFor(
                   server,
                   url,
@@ -316,8 +302,7 @@ class MonbooruQueue {
       if (!job.isFinished) continue;
 
       final outcome = job.outcome;
-      if (outcome == MonbooruOutcome.added ||
-          outcome == MonbooruOutcome.duplicate) {
+      if (outcome.isInMonbooru) {
         final md5 = post.fileMd5;
         if (md5.isNotEmpty) _present[md5] = true;
       }
@@ -346,7 +331,8 @@ class MonbooruQueue {
     final toSend = <Post>[];
     var alreadyThere = 0;
     for (final post in posts) {
-      if (stateOf(post).isInMonbooru || stateOf(post).isBusy) {
+      final state = stateOf(post);
+      if (state.isInMonbooru || state.isBusy) {
         alreadyThere++;
         continue;
       }
@@ -381,9 +367,7 @@ class MonbooruQueue {
       added: count((r) => r.outcome == MonbooruOutcome.added),
       duplicate: count((r) => r.outcome == MonbooruOutcome.duplicate),
       skipped: count((r) => r.outcome == MonbooruOutcome.skipped),
-      failed:
-          count((r) => r.error != null || r.outcome == MonbooruOutcome.failed) +
-          (toSend.length - done.length),
+      failed: count((r) => r.isFailure) + (toSend.length - done.length),
       unconfirmed: count((r) => r.unconfirmed),
       alreadyThere: alreadyThere,
       error: firstError,

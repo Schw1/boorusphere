@@ -47,11 +47,12 @@ abstract class Server with _$Server {
           ? split.sort
           : option.sort;
       final sort = order.isEmpty ? '' : '&sort=$order';
-      return '$homepage/$searchUrl$urlSuffix$sort'
-          .replaceAll('{tags}', Uri.encodeComponent(split.query))
-          .replaceAll('{page-id}', '$page')
-          .replaceAll('{post-offset}', (page * option.limit).toString())
-          .replaceAll('{post-limit}', '${option.limit}');
+      return _fill(
+        '$homepage/$searchUrl$urlSuffix$sort',
+        tags: split.query,
+        option: option,
+        page: page,
+      );
     }
     if (searchUrl.contains('api/v1/images/search')) {
       // Monbooru: no catch-all tag, and its own rating levels
@@ -82,55 +83,55 @@ abstract class Server with _$Server {
       tags += random.tag;
       extraParams = random.params;
     }
-    tags = Uri.encodeComponent(tags.trim());
-
-    return '$homepage/$searchUrl$urlSuffix$extraParams'
-        .replaceAll('{tags}', tags)
-        .replaceAll('{page-id}', '$page')
-        .replaceAll('{post-offset}', (page * option.limit).toString())
-        .replaceAll('{post-limit}', '${option.limit}');
+    return _fill(
+      '$homepage/$searchUrl$urlSuffix$extraParams',
+      tags: tags.trim(),
+      option: option,
+      page: page,
+    );
   }
 
-  String suggestionUrlsOf(String query) {
-    final url = '$homepage/$tagSuggestionUrl$urlSuffix'
-        .replaceAll('{post-limit}', '$tagSuggestionLimit')
-        .replaceAll('{tag-limit}', '$tagSuggestionLimit');
+  /// [url] with the placeholders of a search filled in.
+  static String _fill(
+    String url, {
+    required String tags,
+    required PageOption option,
+    required int page,
+  }) => url
+      .replaceAll('{tags}', Uri.encodeComponent(tags))
+      .replaceAll('{page-id}', '$page')
+      .replaceAll('{post-offset}', '${page * option.limit}')
+      .replaceAll('{post-limit}', '${option.limit}');
 
-    final encq = Uri.encodeComponent(query);
+  String suggestionUrlsOf(String query) {
     if (!canSuggestTags) {
       throw Exception('no suggestion config for server $name');
     }
 
-    if (query.isEmpty) {
-      if (url.contains('name_pattern=') || url.contains('?q=')) {
-        return url.replaceAll(RegExp(r'[*%]*{tag-part}[*%]*'), '');
-      }
-      return url.replaceAll(RegExp(r'[*%]*{tag-part}[*%]*'), '*');
+    final url = '$homepage/$tagSuggestionUrl$urlSuffix'
+        .replaceAll('{post-limit}', '$tagSuggestionLimit')
+        .replaceAll('{tag-limit}', '$tagSuggestionLimit');
+    if (query.isNotEmpty) {
+      return url.replaceAll('{tag-part}', Uri.encodeComponent(query));
     }
-    return url.replaceAll('{tag-part}', encq);
+    final everything = url.contains('name_pattern=') || url.contains('?q=')
+        ? ''
+        : '*';
+    return url.replaceAll(_tagPart, everything);
   }
+
+  static final _tagPart = RegExp(r'[*%]*{tag-part}[*%]*');
 
   /// How each booru engine is asked for a random order: either an extra
   /// search tag or extra URL parameters.
-  ({String tag, String params}) _randomOrder(int seed) {
-    if (searchUrl.contains('api/v1/images/search')) {
-      // Monbooru: a seed keeps paging stable (no repeats across pages)
-      return (tag: '', params: '&sort=random&seed=$seed');
-    }
-    if (searchUrl.contains('api/v1/json/search')) {
-      // Philomena / booru-on-rails
-      return (tag: '', params: '&sf=random');
-    }
-    final parser = searchParserId.toLowerCase();
-    if (parser.startsWith('gelbooru') ||
-        parser.startsWith('safebooru') ||
-        parser.startsWith('szurubooru') ||
-        searchUrl.toUri().queryParameters.containsKey('offset')) {
-      return (tag: ' sort:random', params: '');
-    }
+  ({String tag, String params}) _randomOrder(int seed) => switch (_engine) {
+    // a seed keeps paging stable (no repeats across pages)
+    'monbooru' => (tag: '', params: '&sort=random&seed=$seed'),
+    'philomena' => (tag: '', params: '&sf=random'),
+    'gelbooru' || 'szurubooru' => (tag: ' sort:random', params: ''),
     // Danbooru, Moebooru, e621, Shimmie
-    return (tag: ' order:random', params: '');
-  }
+    _ => (tag: ' order:random', params: ''),
+  };
 
   static final _typedOrder = RegExp(
     r'(^|\s)-?(order|sort|ordpool):',
@@ -162,7 +163,7 @@ abstract class Server with _$Server {
   /// Danbooru, by the pool ids the post lists on e621. Null where the
   /// booru has no such API or the post is in no pool.
   String? poolsUrlOf(int postId, List<int> poolIds) {
-    final api = apiAddress.replaceFirst(RegExp(r'/+$'), '');
+    final api = apiBase;
     return switch (_engine) {
       'danbooru' =>
         '$api/pools.json?search[post_ids_include_all]=$postId&limit=20',
@@ -263,11 +264,21 @@ abstract class Server with _$Server {
 
   // Key used in hive box
   String get key {
-    final asKey = id.replaceAll(RegExp('[^A-Za-z0-9]'), '-');
+    final asKey = id.replaceAll(_notAlphanumeric, '-');
     return '@${asKey.toLowerCase()}';
   }
 
+  static final _notAlphanumeric = RegExp('[^A-Za-z0-9]');
+
   String get apiAddress => apiAddr.isEmpty ? homepage : apiAddr;
+
+  /// [apiAddress] without a trailing slash, to add a path to.
+  String get apiBase => apiAddress.replaceFirst(_trailingSlashes, '');
+
+  /// [homepage] without a trailing slash, to add a path to.
+  String get homeBase => homepage.replaceFirst(_trailingSlashes, '');
+
+  static final _trailingSlashes = RegExp(r'/+$');
 
   String get name => alias.isNotEmpty ? alias : id;
 

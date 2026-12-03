@@ -48,12 +48,12 @@ class PostNotes {
 
   /// Where the notes of [post] are, or null if [server] has none.
   static String? urlOf(Server server, Post post) {
-    final api = server.apiAddress.replaceFirst(RegExp(r'/+$'), '');
+    final api = server.apiBase;
     if (MonbooruJsonParser.isMonbooru(server)) {
       // Own server: every image is asked (search results carry no hint),
       // archives (CBZ covers) aren't.
       if (post.pageCount > 0) return null;
-      final gallery = _galleryOf(server);
+      final gallery = MonbooruJsonParser.galleryOf(server);
       final query = gallery == null
           ? ''
           : '?gallery=${Uri.encodeQueryComponent(gallery)}';
@@ -66,18 +66,6 @@ class PostNotes {
     }
     if (_isMoebooru(server)) return '$api/note.json?post_id=${post.id}';
     return null;
-  }
-
-  /// `gallery=<name>` of the server's URL suffix (Monbooru), if any.
-  static String? _galleryOf(Server server) {
-    final suffix = server.urlSuffix.trim().replaceFirst(RegExp(r'^[?&]+'), '');
-    if (suffix.isEmpty) return null;
-    try {
-      final gallery = Uri.splitQueryString(suffix)['gallery'];
-      return gallery == null || gallery.isEmpty ? null : gallery;
-    } catch (_) {
-      return null;
-    }
   }
 
   /// Notes of an API answer: a list (Danbooru, Moebooru: x, y, width,
@@ -115,16 +103,21 @@ class PostNotes {
     '&nbsp;': ' ',
   };
 
+  static final _lineBreak = RegExp(r'<br\s*/?>', caseSensitive: false);
+  static final _blockEnd = RegExp(r'</(p|div)>', caseSensitive: false);
+  static final _tag = RegExp(r'<[^>]*>');
+  static final _charCode = RegExp(r'&#(\d+);');
+
   /// Note HTML as plain text: line breaks kept, tags dropped, common
   /// entities decoded.
   static String toText(String html) {
     var text = html
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'</(p|div)>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'<[^>]*>'), '');
+        .replaceAll(_lineBreak, '\n')
+        .replaceAll(_blockEnd, '\n')
+        .replaceAll(_tag, '');
     _entities.forEach((entity, char) => text = text.replaceAll(entity, char));
     text = text.replaceAllMapped(
-      RegExp(r'&#(\d+);'),
+      _charCode,
       (m) => String.fromCharCode(int.tryParse(m.group(1)!) ?? 32),
     );
     return text

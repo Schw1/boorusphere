@@ -29,11 +29,6 @@ class E621JsonParser extends BooruParser {
     final result = <Post>[];
     for (final post in entries.whereType<Map<String, dynamic>>()) {
       final id = pick(post, 'id').asIntOrNull() ?? -1;
-      if (result.any((it) => it.id == id)) {
-        // duplicated result, skipping
-        continue;
-      }
-
       final fileMap = pick(post, 'file').asMapOrEmpty();
       final sampleMap = pick(post, 'sample').asMapOrEmpty();
       final previewMap = pick(post, 'preview').asMapOrEmpty();
@@ -112,6 +107,6 @@ class E621JsonParser extends BooruParser {
       }
     }
 
-    return result;
+    return BooruUtil.distinct(result);
   }
 }

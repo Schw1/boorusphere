@@ -1,26 +1,21 @@
 import 'package:flutter/painting.dart';
 
 extension IntExt on int {
-  double get ratio {
-    return (1 * this) / 100;
-  }
+  /// A percentage as a fraction: 25 -> 0.25.
+  double get ratio => this / 100;
 }
 
 extension DoubleExt on double {
-  int get percentage {
-    return (100 * this).round();
-  }
+  /// A fraction as a percentage: 0.25 -> 25.
+  int get percentage => (100 * this).round();
 }
 
 extension ImageChunkEventExt on ImageChunkEvent {
-  double? get progressRatio {
-    final total = expectedTotalBytes;
-    if (total != null) {
-      return cumulativeBytesLoaded / total;
-    }
-  }
+  /// Share of the image loaded so far, null while the size is unknown.
+  double? get progressRatio => switch (expectedTotalBytes) {
+    final total? => cumulativeBytesLoaded / total,
+    null => null,
+  };
 
-  int? get progressPercentage {
-    return progressRatio?.percentage;
-  }
+  int? get progressPercentage => progressRatio?.percentage;
 }

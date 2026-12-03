@@ -9,10 +9,7 @@ class _Monbooru extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       title: Text(context.t.monbooru.settings.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.monbooru.settings.desc),
-      ),
+      subtitle: _Desc(context.t.monbooru.settings.desc),
       onTap: () =>
           showDialog(context: context, builder: (_) => const _MonbooruDialog()),
     );
@@ -102,10 +99,10 @@ class _MonbooruDialogState extends State<_MonbooruDialog> {
                     : null,
               ),
             ),
-            if (_status != null)
+            if (_status case final status?)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(_status!),
+                child: Text(status),
               ),
             Padding(
               padding: const EdgeInsets.only(top: 16),

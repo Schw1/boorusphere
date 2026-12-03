@@ -51,6 +51,8 @@ class _ServerEditor extends HookConsumerWidget {
 
   bool get isEditing => _server != Server.empty;
 
+  static final _address = RegExp(r'https?://.+\..+');
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final formKey = useMemoized(GlobalKey<FormState>.new);
@@ -75,13 +77,10 @@ class _ServerEditor extends HookConsumerWidget {
         cToken.text.trim().isNotEmpty &&
         ServerAuthStore.isInsecureRemote(homepage.text);
 
-    validateAddress(String? value) {
-      if (value?.contains(RegExp(r'https?://.+\..+')) == false) {
-        return context.t.servers.addrError;
-      }
-
-      return null;
-    }
+    String? validateAddress(String? value) =>
+        value != null && !value.contains(_address)
+        ? context.t.servers.addrError
+        : null;
 
     return Column(
       children: [
@@ -258,7 +257,7 @@ class ScannerDialog extends HookConsumerWidget {
     final error = useState<Object?>(null);
 
     useEffect(() {
-      SchedulerBinding.instance.addPostFrameCallback((timeStamp) async {
+      SchedulerBinding.instance.addPostFrameCallback((_) async {
         try {
           final unparsedErr = context.t.servers.incompatible;
           final newServer = await scanner.scan(server, token: token);
@@ -289,16 +288,15 @@ class ScannerDialog extends HookConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ...logs.map(
-                      (e) => Text(
-                        e,
+                    for (final line in logs)
+                      Text(
+                        line,
                         style: const TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 10,
                           color: Colors.greenAccent,
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -325,7 +323,7 @@ class ScannerDialog extends HookConsumerWidget {
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: TextButton(
-                  onPressed: () async {
+                  onPressed: () {
                     if (!isScanning) {
                       context.navigator.pop(result.value);
                       return;

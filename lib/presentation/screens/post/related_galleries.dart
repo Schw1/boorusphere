@@ -89,19 +89,17 @@ class _Item extends ConsumerWidget {
     final blur = ref.watch(
       contentSettingStateProvider.select((it) => it.blurExplicit),
     );
-    Widget image = ExtendedImage.network(
-      post.previewFile,
-      headers: headers,
-      cache: true,
-      fit: BoxFit.cover,
-      width: width,
+    final image = ImageFiltered(
+      enabled: blur,
+      imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+      child: ExtendedImage.network(
+        post.previewFile,
+        headers: headers,
+        cache: true,
+        fit: BoxFit.cover,
+        width: width,
+      ),
     );
-    if (blur) {
-      image = ImageFiltered(
-        imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: image,
-      );
-    }
 
     return SizedBox(
       width: width,

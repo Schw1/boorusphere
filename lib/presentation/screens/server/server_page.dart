@@ -38,11 +38,11 @@ class _Content extends ConsumerWidget {
       appBar: AppBar(
         title: Text(context.t.servers.title),
         actions: [
-          PopupMenuButton(
+          PopupMenuButton<String>(
             onSelected: (value) {
               switch (value) {
                 case 'reset':
-                  showDialog(
+                  showDialog<void>(
                     context: context,
                     builder: (context) => AlertDialog(
                       title: Text(context.t.resetToDefault),
@@ -50,9 +50,7 @@ class _Content extends ConsumerWidget {
                       content: Text(context.t.servers.resetWarning),
                       actions: [
                         TextButton(
-                          onPressed: () {
-                            context.navigator.pop();
-                          },
+                          onPressed: () => context.navigator.pop(),
                           child: Text(context.t.cancel),
                         ),
                         ElevatedButton(
@@ -65,19 +63,14 @@ class _Content extends ConsumerWidget {
                       ],
                     ),
                   );
-                  break;
-                default:
-                  break;
               }
             },
-            itemBuilder: (context) {
-              return [
-                PopupMenuItem(
-                  value: 'reset',
-                  child: Text(context.t.resetToDefault),
-                ),
-              ];
-            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'reset',
+                child: Text(context.t.resetToDefault),
+              ),
+            ],
           ),
         ],
       ),
@@ -85,52 +78,37 @@ class _Content extends ConsumerWidget {
         child: SingleChildScrollView(
           child: Column(
             children: [
-              ...servers.map((it) {
-                return ListTile(
+              for (final it in servers)
+                ListTile(
                   title: Text(it.name),
                   subtitle: Text(it.homepage),
                   leading: Favicon(url: it.homepage),
-                  trailing: PopupMenuButton(
+                  trailing: PopupMenuButton<String>(
                     onSelected: (value) {
                       switch (value) {
                         case 'edit':
                           context.router.push(ServerEditorRoute(server: it));
-                          break;
+                        case 'remove' when servers.length == 1:
+                          context.scaffoldMessenger.showSnackBar(
+                            SnackBar(
+                              duration: const Duration(seconds: 1),
+                              content: Text(context.t.servers.removeLastError),
+                            ),
+                          );
                         case 'remove':
-                          if (servers.length == 1) {
-                            context.scaffoldMessenger.showSnackBar(
-                              SnackBar(
-                                duration: const Duration(seconds: 1),
-                                content: Text(
-                                  context.t.servers.removeLastError,
-                                ),
-                              ),
-                            );
-                            break;
-                          }
-
                           ref.read(serverStateProvider.notifier).remove(it);
-                          break;
-                        default:
-                          break;
                       }
                     },
-                    itemBuilder: (context) {
-                      return [
-                        PopupMenuItem(
-                          value: 'edit',
-                          child: Text(context.t.edit),
-                        ),
-                        PopupMenuItem(
-                          value: 'remove',
-                          child: Text(context.t.remove),
-                        ),
-                      ];
-                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(value: 'edit', child: Text(context.t.edit)),
+                      PopupMenuItem(
+                        value: 'remove',
+                        child: Text(context.t.remove),
+                      ),
+                    ],
                   ),
                   dense: true,
-                );
-              }),
+                ),
               ListTile(
                 title: Text(context.t.add),
                 leading: const Icon(Icons.add),

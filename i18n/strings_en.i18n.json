@@ -420,10 +420,55 @@
   "for_you": {
     "title": "For you",
     "refresh": "Other tags",
-    "no_interests": "Favorite a few posts or send some to Monbooru: the feed learns from their tags what you like.",
+    "no_interests": "Favorite a few posts, send some to Monbooru or add your Monbooru as a server: the feed learns what you like from their tags.",
     "nothing_found": "Nothing found for the picked tags. Pull down or tap refresh for other ones.",
     "servers": "Servers",
-    "all_servers": "All servers"
+    "all_servers": "All servers",
+    "options": "Options for this tag",
+    "search": "Search for it",
+    "more": "More like this",
+    "less": "Less of this",
+    "forget": "Forget my choice",
+    "discovered": "New for you: often comes up with what you like",
+    "not_interested": "Not interested",
+    "feedback": "Your feedback",
+    "feedback_more": "More like this",
+    "feedback_less": "Less of this",
+    "feedback_hidden": {
+      "one": "${n} post marked as not interesting",
+      "other": "${n} posts marked as not interesting"
+    },
+    "show_again": "Show again",
+    "feedback_empty": "Nothing yet. Tap the button on a tag above the feed for more, less or none of it. In a post, use the thumbs at the side, or long-press posts in the feed and choose \"Not interested\".",
+    "never": "Never show it",
+    "like": "Like: counts like a favorite, without being one",
+    "feedback_never": "Never shown",
+    "feedback_liked": {
+      "one": "${n} post with a thumbs up",
+      "other": "${n} posts with a thumbs up"
+    },
+    "forget_all": "Forget all",
+    "order": "Order",
+    "order_newest": "Newest first",
+    "order_random": "Random",
+    "order_mixed": "Mixed",
+    "learned_from": {
+      "one": "Learned from ${n} post",
+      "other": "Learned from ${n} posts"
+    },
+    "learned_favorites": {
+      "one": "${n} favorite",
+      "other": "${n} favorites"
+    },
+    "learned_sent": "${n} sent to Monbooru",
+    "learned_library": "${n} from your Monbooru library",
+    "learned_liked": "${n} with a thumbs up",
+    "suspects": "Often in your thumbs down",
+    "suspects_desc": "In several posts you weren't interested in, but hardly in what you like: probably why. They aren't suggested as new tags.",
+    "suspect_count": {
+      "one": "In ${n} post marked as not interesting",
+      "other": "In ${n} posts marked as not interesting"
+    }
   },
   "relations": {
     "title": "Related posts",

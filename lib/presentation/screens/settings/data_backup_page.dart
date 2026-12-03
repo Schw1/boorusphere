@@ -25,7 +25,7 @@ class DataBackupPage extends StatelessWidget {
   }
 }
 
-class _Content extends HookConsumerWidget {
+class _Content extends ConsumerWidget {
   const _Content();
 
   Future<bool?> _warningDialog(BuildContext context) {
@@ -38,15 +38,11 @@ class _Content extends HookConsumerWidget {
           content: Text(context.t.dataBackup.restore.warning),
           actions: [
             TextButton(
-              onPressed: () {
-                context.navigator.pop(false);
-              },
+              onPressed: () => context.navigator.pop(false),
               child: Text(context.t.cancel),
             ),
             ElevatedButton(
-              onPressed: () {
-                context.navigator.pop(true);
-              },
+              onPressed: () => context.navigator.pop(true),
               child: Text(context.t.restore),
             ),
           ],
@@ -121,11 +117,9 @@ class _Content extends HookConsumerWidget {
             padding: subtitlePadding,
             child: Text(context.t.dataBackup.restore.desc),
           ),
-          onTap: () {
-            ref
-                .read(dataBackupStateProvider.notifier)
-                .restore(onConfirm: () => _warningDialog(context));
-          },
+          onTap: () => ref
+              .read(dataBackupStateProvider.notifier)
+              .restore(onConfirm: () => _warningDialog(context)),
         ),
         const Divider(),
         const _AutoBackupSection(),
@@ -191,14 +185,13 @@ class _AutoBackupSection extends HookConsumerWidget {
             trailing: DropdownButton<int>(
               value: AutoBackup.keepOptions.contains(auto.keep) ? auto.keep : 3,
               underline: const SizedBox.shrink(),
-              items: AutoBackup.keepOptions
-                  .map(
-                    (n) => DropdownMenuItem(
-                      value: n,
-                      child: Text(t.keepValue(count: '$n')),
-                    ),
-                  )
-                  .toList(),
+              items: [
+                for (final n in AutoBackup.keepOptions)
+                  DropdownMenuItem(
+                    value: n,
+                    child: Text(t.keepValue(count: '$n')),
+                  ),
+              ],
               onChanged: (value) async {
                 if (value == null) return;
                 await auto.setKeep(value);
@@ -212,7 +205,7 @@ class _AutoBackupSection extends HookConsumerWidget {
   }
 }
 
-class _LoadingDialog extends HookConsumerWidget {
+class _LoadingDialog extends ConsumerWidget {
   const _LoadingDialog({required this.type});
 
   final DataBackupType type;
@@ -246,6 +239,22 @@ class _BackupSelectionDialog extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final option = useState(const BackupOption());
+    final t = context.t;
+
+    /// A part of the backup that is on unless unticked.
+    Widget part(
+      String title,
+      bool value,
+      BackupOption Function(BackupOption it, bool value) update, {
+      String? subtitle,
+    }) => CheckboxListTile(
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      value: value,
+      onChanged: (newValue) =>
+          option.value = update(option.value, newValue ?? true),
+    );
+
     return AlertDialog(
       title: Text(context.t.dataBackup.backup.title),
       icon: const Icon(Icons.restore),
@@ -253,12 +262,10 @@ class _BackupSelectionDialog extends HookWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CheckboxListTile(
-              title: Text(context.t.servers.title),
-              value: option.value.server,
-              onChanged: (newValue) {
-                option.value = option.value.copyWith(server: newValue ?? true);
-              },
+            part(
+              t.servers.title,
+              option.value.server,
+              (it, value) => it.copyWith(server: value),
             ),
             // API keys in the servers' URL suffix; off by default because they
             // would end up in plain text in the backup file.
@@ -282,66 +289,44 @@ class _BackupSelectionDialog extends HookWidget {
                     }
                   : null,
             ),
-            CheckboxListTile(
-              title: Text(context.t.searchHistory),
-              value: option.value.searchHistory,
-              onChanged: (newValue) {
-                option.value = option.value.copyWith(
-                  searchHistory: newValue ?? true,
-                );
-              },
+            part(
+              t.searchHistory,
+              option.value.searchHistory,
+              (it, value) => it.copyWith(searchHistory: value),
             ),
-            CheckboxListTile(
-              title: Text(context.t.tagsBlocker.title),
-              value: option.value.blockedTags,
-              onChanged: (newValue) {
-                option.value = option.value.copyWith(
-                  blockedTags: newValue ?? true,
-                );
-              },
+            part(
+              t.tagsBlocker.title,
+              option.value.blockedTags,
+              (it, value) => it.copyWith(blockedTags: value),
             ),
-            CheckboxListTile(
-              title: Text(context.t.favorites.title),
-              value: option.value.favoritePost,
-              onChanged: (newValue) {
-                option.value = option.value.copyWith(
-                  favoritePost: newValue ?? true,
-                );
-              },
+            part(
+              t.favorites.title,
+              option.value.favoritePost,
+              (it, value) => it.copyWith(favoritePost: value),
             ),
-            CheckboxListTile(
-              title: Text(context.t.settings.title),
-              value: option.value.setting,
-              onChanged: (newValue) {
-                option.value = option.value.copyWith(setting: newValue ?? true);
-              },
+            part(
+              t.settings.title,
+              option.value.setting,
+              (it, value) => it.copyWith(setting: value),
             ),
-            CheckboxListTile(
-              title: Text(context.t.monbooru.backup.title),
-              subtitle: Text(context.t.monbooru.backup.desc),
-              value: option.value.monloader,
-              onChanged: (newValue) {
-                option.value = option.value.copyWith(
-                  monloader: newValue ?? true,
-                );
-              },
+            part(
+              t.monbooru.backup.title,
+              option.value.monloader,
+              (it, value) => it.copyWith(monloader: value),
+              subtitle: t.monbooru.backup.desc,
             ),
-            CheckboxListTile(
-              title: Text(context.t.dataBackup.backup.reading.title),
-              subtitle: Text(context.t.dataBackup.backup.reading.desc),
-              value: option.value.reading,
-              onChanged: (newValue) {
-                option.value = option.value.copyWith(reading: newValue ?? true);
-              },
+            part(
+              t.dataBackup.backup.reading.title,
+              option.value.reading,
+              (it, value) => it.copyWith(reading: value),
+              subtitle: t.dataBackup.backup.reading.desc,
             ),
           ],
         ),
       ),
       actions: [
         TextButton(
-          onPressed: () {
-            context.navigator.pop();
-          },
+          onPressed: () => context.navigator.pop(),
           child: Text(context.t.cancel),
         ),
         ElevatedButton(

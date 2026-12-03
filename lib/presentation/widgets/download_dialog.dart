@@ -7,6 +7,7 @@ import 'package:boorusphere/presentation/provider/booru/post_headers_factory.dar
 import 'package:boorusphere/presentation/provider/download/downloader.dart';
 import 'package:boorusphere/presentation/provider/settings/download_setting_state.dart';
 import 'package:boorusphere/presentation/provider/settings/entity/download_quality.dart';
+import 'package:boorusphere/presentation/utils/entity/content.dart';
 import 'package:boorusphere/presentation/utils/entity/pixel_size.dart';
 import 'package:boorusphere/presentation/utils/extensions/buildcontext.dart';
 import 'package:boorusphere/presentation/utils/extensions/images.dart';
@@ -24,14 +25,27 @@ class DownloaderDialog extends ConsumerWidget {
   final Post post;
   final Function(String type)? onItemClick;
 
-  IconData _getFileIcon(String url) {
-    if (url.mimeType.startsWith('video')) {
-      return Icons.video_library;
-    } else if (url.mimeType.startsWith('image')) {
-      return Icons.photo;
-    } else {
-      return Icons.file_present;
-    }
+  IconData _getFileIcon(String url) => switch (url.asContent().type) {
+    PostType.video => Icons.video_library,
+    PostType.photo => Icons.photo,
+    PostType.unsupported => Icons.file_present,
+  };
+
+  /// Downloads [url] (the original when null) once notifications may be
+  /// shown, and closes the dialog.
+  void _download(
+    BuildContext context,
+    WidgetRef ref,
+    String type, {
+    String? url,
+  }) {
+    checkNotificationPermission(context).then((granted) {
+      if (granted) {
+        onItemClick?.call(type);
+        ref.read(downloaderProvider).download(post, url: url);
+      }
+      if (context.mounted) context.navigator.pop();
+    });
   }
 
   @override
@@ -62,33 +76,16 @@ class DownloaderDialog extends ConsumerWidget {
                   },
                 ),
                 leading: Icon(_getFileIcon(post.sampleFile)),
-                onTap: () {
-                  checkNotificationPermission(context).then((value) {
-                    if (value) {
-                      onItemClick?.call('sample');
-                      ref
-                          .read(downloaderProvider)
-                          .download(post, url: post.sampleFile);
-                    }
-                    if (context.mounted) context.navigator.pop();
-                  });
-                },
+                onTap: () =>
+                    _download(context, ref, 'sample', url: post.sampleFile),
               ),
             ListTile(
               title: Text(context.t.fileOg),
               subtitle: Text(
-                '${post.originalSize.toString()}, ${post.originalFile.fileExt}',
+                '${post.originalSize}, ${post.originalFile.fileExt}',
               ),
               leading: Icon(_getFileIcon(post.originalFile)),
-              onTap: () {
-                checkNotificationPermission(context).then((value) {
-                  if (value) {
-                    onItemClick?.call('original');
-                    ref.read(downloaderProvider).download(post);
-                  }
-                  if (context.mounted) context.navigator.pop();
-                });
-              },
+              onTap: () => _download(context, ref, 'original'),
             ),
           ],
         ),

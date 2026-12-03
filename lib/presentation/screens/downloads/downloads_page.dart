@@ -60,21 +60,16 @@ class DownloadsPage extends HookConsumerWidget {
                           filter.value = value;
                         }
                       });
-                      break;
                     case 'clear-all':
                       showClearDialog(context).then((value) {
                         if (value ?? false) {
                           ref.read(downloadEntryStateProvider.notifier).clear();
                         }
                       });
-                      break;
                     case 'group-by-server':
                       ref
                           .read(downloadSettingStateProvider.notifier)
                           .setGroupByServer(!groupByServer);
-                      break;
-                    default:
-                      break;
                   }
                 },
                 itemBuilder: (context) {

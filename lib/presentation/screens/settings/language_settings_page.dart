@@ -24,7 +24,7 @@ class _Content extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     const subtitlePadding = EdgeInsets.only(top: 8);
 
-    updateLocale(AppLocale? locale) async {
+    Future<void> updateLocale(AppLocale? locale) async {
       await ref.read(uiSettingStateProvider.notifier).setLocale(locale);
       await Future<void>.delayed(const Duration(milliseconds: 120));
       if (context.mounted) await context.router.maybePop();
@@ -38,22 +38,17 @@ class _Content extends ConsumerWidget {
             padding: subtitlePadding,
             child: Text(context.t.settings.lang.auto),
           ),
-          onTap: () {
-            updateLocale(null);
-          },
+          onTap: () => updateLocale(null),
         ),
-        ...AppLocale.values.map((locale) {
-          return ListTile(
+        for (final locale in AppLocale.values)
+          ListTile(
             title: Text(locale.translations.languageName),
             subtitle: Padding(
               padding: subtitlePadding,
               child: Text(locale.translations.languageAlias),
             ),
-            onTap: () {
-              updateLocale(locale);
-            },
-          );
-        }),
+            onTap: () => updateLocale(locale),
+          ),
       ],
     );
   }

@@ -43,7 +43,7 @@ class SearchBarController extends ChangeNotifier {
 
   void _fetch() {
     if (!isOpen) return;
-    if (_textTimer?.isActive ?? false) _textTimer?.cancel();
+    _textTimer?.cancel();
     _textTimer = Timer(const Duration(milliseconds: 300), () {
       ref.read(suggestionStateProvider.notifier).get(value);
     });
@@ -57,7 +57,7 @@ class SearchBarController extends ChangeNotifier {
 
   void append(String newValue) {
     final current = value.toWordList();
-    final result = {...current.take(current.length), ...newValue.toWordList()};
+    final result = {...current, ...newValue.toWordList()};
     _value = '${result.join(' ')} ';
   }
 
