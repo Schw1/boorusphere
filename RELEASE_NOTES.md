@@ -2,6 +2,8 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 
 ## New
 <!-- Changes for the next release go here, one '- ' entry each. -->
+
+## In 1.5.4-ios.20
 - **For you: your say:** each tag above the feed has a button for "More like this" (comes up as often as your most common tags, even without favorites), "Less of this" (rarely searched) or "Never show it" (no longer searched, and its posts are left out of the feed; the tag blocker is not touched). In a post opened from the feed, thumbs at the side: up counts like a favorite without being one, down hides the post and its tags count less. Long-pressed posts can be marked "Not interested" too. The tune button lists everything you told the feed, to take it back. Kept in backups with the settings.
 - **For you: more variety:** each refresh searches twice as many tags: 8 on one server (10 with all servers; nhentai stays at 4), drawn from all your tags, also those of a single post; common ones still come up more often. Besides them, the feed searches about one new tag for every four that it found among their results (an artist, character or series counts double), marked with a compass. At most five searches run at the same time, so a booru isn't asked too much at once.
 - **For you: your Monbooru:** with a Monbooru server set up, a random sample of 300 posts from your Monbooru library counts like favorites, so the feed works without any favorites. The sample is fetched again every 30 minutes; if Monbooru can't be reached, the feed goes on with the last one (or without it). Posts already in Monbooru (that the feed knows of) are left out of the feed. The tune button shows what the feed learned from.
