@@ -137,12 +137,6 @@ class Boorusphere extends HookConsumerWidget {
 
 // Convert slang locale to flutter locale
 extension on AppLocale {
-  Locale get digestedFlutterLocale {
-    if (this == AppLocale.uwu) {
-      return AppLocale.en.flutterLocale;
-    }
-
-    // Return the actual locale
-    return flutterLocale;
-  }
+  Locale get digestedFlutterLocale =>
+      this == AppLocale.uwu ? AppLocale.en.flutterLocale : flutterLocale;
 }

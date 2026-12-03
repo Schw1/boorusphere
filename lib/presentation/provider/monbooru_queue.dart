@@ -47,9 +47,7 @@ class MonbooruPostState {
 
   bool get isInMonbooru =>
       status == MonbooruPostStatus.present ||
-      (status == MonbooruPostStatus.done &&
-          (outcome == MonbooruOutcome.added ||
-              outcome == MonbooruOutcome.duplicate));
+      (status == MonbooruPostStatus.done && (outcome?.isInMonbooru ?? false));
 }
 
 /// Outcome of one send, reported when its job has finished (or polling gave
@@ -304,8 +302,7 @@ class MonbooruQueue {
       if (!job.isFinished) continue;
 
       final outcome = job.outcome;
-      if (outcome == MonbooruOutcome.added ||
-          outcome == MonbooruOutcome.duplicate) {
+      if (outcome.isInMonbooru) {
         final md5 = post.fileMd5;
         if (md5.isNotEmpty) _present[md5] = true;
       }
@@ -334,7 +331,8 @@ class MonbooruQueue {
     final toSend = <Post>[];
     var alreadyThere = 0;
     for (final post in posts) {
-      if (stateOf(post).isInMonbooru || stateOf(post).isBusy) {
+      final state = stateOf(post);
+      if (state.isInMonbooru || state.isBusy) {
         alreadyThere++;
         continue;
       }
@@ -369,9 +367,7 @@ class MonbooruQueue {
       added: count((r) => r.outcome == MonbooruOutcome.added),
       duplicate: count((r) => r.outcome == MonbooruOutcome.duplicate),
       skipped: count((r) => r.outcome == MonbooruOutcome.skipped),
-      failed:
-          count((r) => r.error != null || r.outcome == MonbooruOutcome.failed) +
-          (toSend.length - done.length),
+      failed: count((r) => r.isFailure) + (toSend.length - done.length),
       unconfirmed: count((r) => r.unconfirmed),
       alreadyThere: alreadyThere,
       error: firstError,

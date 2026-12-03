@@ -29,7 +29,7 @@ class TagsBlockerState extends _$TagsBlockerState {
     required List<String> tags,
   }) async {
     final repo = ref.read(tagsBlockerRepoProvider);
-    for (var tag in tags) {
+    for (final tag in tags) {
       await repo.push(BooruTag(serverId: serverId, name: tag));
     }
     state = repo.get();

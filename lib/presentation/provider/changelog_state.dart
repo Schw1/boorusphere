@@ -27,17 +27,14 @@ class ChangelogState extends _$ChangelogState {
 
   Future<List<ChangelogData>> _parseResult(String data) async {
     final parsed = await compute(ChangelogData.fromString, data);
-
-    if (version != null) {
-      return [
-        parsed.firstWhere(
-          // The changelog lists upstream versions; fork releases share them.
-          (it) => it.version.base == version!.base,
-          orElse: () => ChangelogData.empty,
-        ),
-      ];
-    } else {
-      return parsed;
-    }
+    final version = this.version;
+    if (version == null) return parsed;
+    return [
+      parsed.firstWhere(
+        // The changelog lists upstream versions; fork releases share them.
+        (it) => it.version.base == version.base,
+        orElse: () => ChangelogData.empty,
+      ),
+    ];
   }
 }

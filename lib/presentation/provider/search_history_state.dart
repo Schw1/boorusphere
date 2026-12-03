@@ -19,8 +19,7 @@ Map<int, SearchHistory> filterHistory(Ref ref, String query) {
   final filtered = Map<int, SearchHistory>.from(history);
   filtered.removeWhere(
     (key, value) =>
-        !value.query.contains(queries.last) ||
-        queries.take(queries.length).contains(value.query),
+        !value.query.contains(queries.last) || queries.contains(value.query),
   );
 
   return filtered;

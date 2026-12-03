@@ -27,13 +27,10 @@ class MonbooruHistoryEntry {
 
   bool get isPending => report == null;
 
-  bool get isFailed =>
-      report?.error != null || report?.outcome == MonbooruOutcome.failed;
+  bool get isFailed => report?.isFailure ?? false;
 
   /// Ended well: added, or already in Monbooru.
-  bool get isSuccess =>
-      report?.outcome == MonbooruOutcome.added ||
-      report?.outcome == MonbooruOutcome.duplicate;
+  bool get isSuccess => report?.outcome?.isInMonbooru ?? false;
 
   /// Can be asked again for its result (still running, or no result yet).
   bool get canLookUp =>
@@ -74,16 +71,9 @@ class MonbooruHistoryEntry {
 
   static MonbooruSendReport? reportFromJson(Object? json) {
     if (json is! Map) return null;
-    T? byName<T extends Enum>(List<T> values, Object? name) {
-      for (final it in values) {
-        if (it.name == name) return it;
-      }
-      return null;
-    }
-
-    final kind = byName(MonbooruErrorKind.values, json['error']);
+    final kind = MonbooruErrorKind.values.asNameMap()[json['error']];
     return MonbooruSendReport(
-      outcome: byName(MonbooruOutcome.values, json['outcome']),
+      outcome: MonbooruOutcome.values.asNameMap()[json['outcome']],
       error: kind == null
           ? null
           : MonbooruError(kind, json['detail'] is String ? json['detail'] : ''),
@@ -115,13 +105,11 @@ class MonbooruHistory {
   /// Changes whenever the history does, so open screens can update.
   final changes = ValueNotifier(0);
 
-  Future<Box<String>> open() async => _history;
-
   bool get isEmpty => _history.isEmpty;
 
-  static List<MonbooruHistoryEntry> _entries(Box<String> box) {
+  List<MonbooruHistoryEntry> _entries() {
     final result = <MonbooruHistoryEntry>[];
-    for (final raw in box.values) {
+    for (final raw in _history.values) {
       try {
         final entry = MonbooruHistoryEntry.fromJson(jsonDecode(raw));
         if (entry != null) result.add(entry);
@@ -133,7 +121,7 @@ class MonbooruHistory {
     return result;
   }
 
-  Future<List<MonbooruHistoryEntry>> all() async => _entries(await open());
+  Future<List<MonbooruHistoryEntry>> all() async => _entries();
 
   /// Records a send of [post]. A new send ([report] null, or failed right
   /// away) starts at [now]; a result for a running send keeps its time.
@@ -144,7 +132,7 @@ class MonbooruHistory {
     bool isResult = false,
     DateTime? now,
   }) async {
-    final box = await open();
+    final box = _history;
     final key = post.viewId;
     var time = now ?? DateTime.now();
     var id = jobId;
@@ -166,7 +154,7 @@ class MonbooruHistory {
     );
     await box.put(key, jsonEncode(entry.toJson()));
     if (box.length > limit) {
-      final oldest = _entries(box).skip(limit).map((it) => it.post.viewId);
+      final oldest = _entries().skip(limit).map((it) => it.post.viewId);
       await box.deleteAll(oldest.toList());
     }
     changes.value++;
@@ -207,24 +195,22 @@ class MonbooruHistory {
   }
 
   Future<void> remove(Post post) async {
-    await (await open()).delete(post.viewId);
+    await _history.delete(post.viewId);
     changes.value++;
   }
 
   /// Removes the entries that ended well; failed, pending and unknown
   /// ones stay.
   Future<void> removeSuccessful() async {
-    final box = await open();
-    final keys = [
-      for (final entry in _entries(box))
+    await _history.deleteAll([
+      for (final entry in _entries())
         if (entry.isSuccess) entry.post.viewId,
-    ];
-    await box.deleteAll(keys);
+    ]);
     changes.value++;
   }
 
   Future<void> clear() async {
-    await (await open()).clear();
+    await _history.clear();
     changes.value++;
   }
 }

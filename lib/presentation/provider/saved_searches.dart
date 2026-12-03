@@ -7,6 +7,7 @@ import 'package:boorusphere/presentation/provider/settings/server_setting_state.
 import 'package:boorusphere/presentation/provider/stores.dart';
 import 'package:boorusphere/presentation/provider/tags_blocker_state.dart';
 import 'package:boorusphere/presentation/utils/extensions/post.dart';
+import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 final savedSearchesProvider =
@@ -28,10 +29,7 @@ class SavedSearches extends Notifier<List<SavedSearch>> {
 
   SavedSearch? find(String serverId, String query) {
     final key = SavedSearch.keyOf(serverId, query);
-    for (final it in state) {
-      if (it.key == key) return it;
-    }
-    return null;
+    return state.firstWhereOrNull((it) => it.key == key);
   }
 
   bool contains(String serverId, String query) => find(serverId, query) != null;
@@ -123,7 +121,7 @@ class SavedSearches extends Notifier<List<SavedSearch>> {
           .getPage(option, 0);
       if (!ref.mounted) return;
       final blocked = ref.read(tagsBlockerStateProvider).blockedOn(server.id);
-      final shown = posts.where((it) => !it.allTags.any(blocked.contains));
+      final shown = posts.where((it) => !it.hasAnyTag(blocked));
       final current = find(search.serverId, search.query) ?? search;
       await _put(
         current.checked(

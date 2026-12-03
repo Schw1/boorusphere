@@ -53,7 +53,7 @@ class PageState extends _$PageState {
     final blocked = blockedTags;
     _filteredPosts
       ..clear()
-      ..addAll(_posts.where((it) => !it.allTags.any(blocked.contains)));
+      ..addAll(_posts.where((it) => !it.hasAnyTag(blocked)));
 
     if (state is! DataFetchResult) return;
 
@@ -130,10 +130,9 @@ class PageState extends _$PageState {
         _page++;
 
         final posts = res.where((it) => knownIds.add(it.id)).toList();
-        final displayedPosts = <Post>[];
-        displayedPosts.addAll(
-          posts.where((it) => !it.allTags.any(blocked.contains)),
-        );
+        final displayedPosts = posts
+            .where((it) => !it.hasAnyTag(blocked))
+            .toList();
         if (displayedPosts.isNotEmpty) {
           _posts.addAll(posts);
           _filteredPosts.addAll(displayedPosts);

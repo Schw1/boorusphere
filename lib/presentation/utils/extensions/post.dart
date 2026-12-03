@@ -23,6 +23,19 @@ extension PostExt on Post {
 
   String get describeTags => allTags.join(' ');
 
+  /// Whether any tag of the post is one of [names] (e.g. blocked tags),
+  /// without collecting [allTags] first.
+  bool hasAnyTag(Set<String> names) =>
+      names.isNotEmpty &&
+      [
+        tagsArtist,
+        tagsCharacter,
+        tagsCopyright,
+        tagsGeneral,
+        tagsMeta,
+        tags,
+      ].any((list) => list.any(names.contains));
+
   double get aspectRatio {
     if (prescreensize.hasPixels) {
       return prescreensize.aspectRatio;

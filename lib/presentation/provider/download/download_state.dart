@@ -72,21 +72,16 @@ class DownloadProgressState extends _$DownloadProgressState {
 }
 
 extension DownloadProgressesExt on Iterable<DownloadProgress> {
-  DownloadProgress getById(String id) {
-    final item = firstWhereOrNull((x) => x.id == id);
-    return item ?? DownloadProgress.none;
-  }
+  DownloadProgress getById(String id) =>
+      firstWhereOrNull((x) => x.id == id) ?? DownloadProgress.none;
 }
 
 extension DownloadEntriesExt on Iterable<DownloadEntry> {
-  DownloadEntry getById(String id) {
-    final item = firstWhereOrNull((x) => x.id == id);
-    return item ?? DownloadEntry.empty;
-  }
+  DownloadEntry getById(String id) =>
+      firstWhereOrNull((x) => x.id == id) ?? DownloadEntry.empty;
 
-  Iterable<DownloadEntry> whereNotReserved() {
-    return whereNot((x) => x.post.isReserved);
-  }
+  Iterable<DownloadEntry> whereNotReserved() =>
+      whereNot((x) => x.post.isReserved);
 
   DownloadEntry getByPost(Post post) {
     // By id and server: score or tags of a downloaded post change over time.

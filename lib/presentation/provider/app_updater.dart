@@ -38,18 +38,14 @@ class AppUpdater {
 
   String id = '';
 
-  String _fileNameOf(AppVersion version) {
-    return AppVersion.apkFileName(kAppArch);
-  }
-
   final updateDir = 'app-update';
 
   Future<void> clear() async {
     final tasks = await FlutterDownloader.loadTasksWithRawQuery(
-      query: 'SELECT * FROM task WHERE file_name LIKE \'%.apk\'',
+      query: "SELECT * FROM task WHERE file_name LIKE '%.apk'",
     );
     if (tasks == null) return;
-    for (var task in tasks) {
+    for (final task in tasks) {
       await ref.read(downloadEntryStateProvider.notifier).remove(task.taskId);
       await FlutterDownloader.remove(
         taskId: task.taskId,
@@ -61,8 +57,6 @@ class AppUpdater {
 
   Future<void> start(AppVersion version) async {
     await clear();
-    final fileName = _fileNameOf(version);
-    final url = version.apkUrl;
 
     final tmp = await getTemporaryDirectory();
     if (!tmp.existsSync()) {
@@ -73,7 +67,9 @@ class AppUpdater {
       }
     }
 
-    final apk = File(path.join(tmp.absolute.path, fileName));
+    final apk = File(
+      path.join(tmp.absolute.path, AppVersion.apkFileName(kAppArch)),
+    );
     if (apk.existsSync()) {
       try {
         apk.deleteSync();
@@ -84,7 +80,7 @@ class AppUpdater {
 
     final newId = await ref
         .read(downloaderProvider)
-        .download(Post.appReserved, url: url);
+        .download(Post.appReserved, url: version.apkUrl);
 
     if (newId != null) {
       id = newId;

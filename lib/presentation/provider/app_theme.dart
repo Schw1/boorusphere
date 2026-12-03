@@ -89,10 +89,6 @@ class AppThemeDataNotifier {
       canvasColor: Colors.black,
       scaffoldBackgroundColor: Colors.black,
       drawerTheme: origin.drawerTheme.copyWith(backgroundColor: Colors.black),
-      colorScheme: origin.colorScheme.copyWith(
-        brightness: Brightness.dark,
-        surface: origin.colorScheme.surface,
-      ),
     );
   }
 

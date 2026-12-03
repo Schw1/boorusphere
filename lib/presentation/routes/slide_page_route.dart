@@ -79,14 +79,11 @@ class SlidePageRoute<T> extends PageRoute<T> {
       );
     }
 
-    switch (type) {
-      case SlidePageType.open:
-        return open(fade);
-      case SlidePageType.close:
-        return close(fade);
-      default:
-        return open(close(fade));
-    }
+    return switch (type) {
+      SlidePageType.open => open(fade),
+      SlidePageType.close => close(fade),
+      SlidePageType.both => open(close(fade)),
+    };
   }
 
   @override

@@ -13,21 +13,12 @@ enum DownloadQuality {
   @HiveField(2)
   sample;
 
-  String describe(BuildContext context) {
-    switch (this) {
-      case original:
-        return context.t.fileOg;
-      case sample:
-        return context.t.fileSample;
-      default:
-        return context.t.alwaysAsk;
-    }
-  }
+  String describe(BuildContext context) => switch (this) {
+    original => context.t.fileOg,
+    sample => context.t.fileSample,
+    ask => context.t.alwaysAsk,
+  };
 
-  static DownloadQuality fromName(String name) {
-    return DownloadQuality.values.firstWhere(
-      (it) => it.name == name,
-      orElse: () => DownloadQuality.ask,
-    );
-  }
+  static DownloadQuality fromName(String name) =>
+      DownloadQuality.values.asNameMap()[name] ?? DownloadQuality.ask;
 }

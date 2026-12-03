@@ -213,7 +213,7 @@ class ForYouPage extends HookConsumerWidget {
         q.page++;
         if (result.isEmpty) q.done = true;
         final blocked = blockedTags(q.server);
-        return result.where((it) => !it.allTags.any(blocked.contains)).toList();
+        return result.where((it) => !it.hasAnyTag(blocked)).toList();
       } catch (_) {
         q.done = true;
         return const [];
@@ -412,9 +412,7 @@ class ForYouPage extends HookConsumerWidget {
     final never = feedback.tagsWith(ForYouTagChoice.never).toSet();
     final visible = [
       for (final post in posts.value)
-        if (!hidden.contains(post.viewId) &&
-            (never.isEmpty || !post.allTags.any(never.contains)))
-          post,
+        if (!hidden.contains(post.viewId) && !post.hasAnyTag(never)) post,
     ];
     final Widget body;
     if (visible.isEmpty) {

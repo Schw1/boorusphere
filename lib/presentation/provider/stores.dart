@@ -10,8 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// The stores of the newer features ([ReadingProgress], [SavedSearchStore],
 /// [MonbooruHistory], [ServerPins], [ForYouFeedback]) and the
-/// [MonbooruQueue], and what
-/// widgets watch of them.
+/// [MonbooruQueue], and what widgets watch of them.
 ///
 /// Like the repositories of the older features, each store is one object
 /// on its Hive box, created here; tests override these providers. The

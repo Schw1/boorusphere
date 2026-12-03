@@ -27,25 +27,19 @@ class AppRouteObserver extends AutoRouterObserver {
     ref.read(serverSettingStateProvider.notifier).setLastActiveId(id);
   }
 
-  @override
-  void didPush(Route route, Route? previousRoute) {
+  /// The server of the search shown by [route] becomes the last active.
+  void _rememberServerOf(Route? route) {
     final session = _getSession(route);
-
-    if (session != null) {
-      SchedulerBinding.instance.addPostFrameCallback((timeStamp) {
-        _setLastActiveServer(session.serverId);
-      });
-    }
+    if (session == null) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _setLastActiveServer(session.serverId);
+    });
   }
 
   @override
-  void didPop(Route route, Route? previousRoute) {
-    final session = _getSession(previousRoute);
+  void didPush(Route route, Route? previousRoute) => _rememberServerOf(route);
 
-    if (session != null) {
-      SchedulerBinding.instance.addPostFrameCallback((timeStamp) {
-        _setLastActiveServer(session.serverId);
-      });
-    }
-  }
+  @override
+  void didPop(Route route, Route? previousRoute) =>
+      _rememberServerOf(previousRoute);
 }

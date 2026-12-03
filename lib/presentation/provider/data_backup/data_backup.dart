@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -55,21 +56,17 @@ Future<String> writeBackupFile(
   String kind = 'backup',
 }) async {
   final versionRepo = ref.read(versionRepoProvider);
-  final entries = [
-    Future.value(
-      BackupItem(DataBackupState.appId, {'version': '${versionRepo.current}'}),
-    ),
+  final entries = <FutureOr<BackupItem>>[
+    BackupItem(DataBackupState.appId, {'version': '${versionRepo.current}'}),
     if (option.server)
       ref.read(serverRepoProvider).export(withCredentials: option.credentials),
     if (option.blockedTags) ref.read(tagsBlockerRepoProvider).export(),
     if (option.favoritePost) ref.read(favoritePostRepoProvider).export(),
     if (option.setting) ref.read(settingsRepoProvider).export(),
     if (option.setting)
-      Future.value(
-        BackupItem(
-          ForYouFeedback.backupKey,
-          ref.read(forYouFeedbackStoreProvider).export(),
-        ),
+      BackupItem(
+        ForYouFeedback.backupKey,
+        ref.read(forYouFeedbackStoreProvider).export(),
       ),
     if (option.searchHistory) ref.read(searchHistoryRepoProvider).export(),
     if (option.monloader)
@@ -80,18 +77,14 @@ Future<String> writeBackupFile(
         ref.read(savedSearchStoreProvider),
       ),
     if (option.server)
-      Future.value(
-        BackupItem(
-          ServerPins.backupKey,
-          ref.read(serverPinsStoreProvider).export(),
-        ),
+      BackupItem(
+        ServerPins.backupKey,
+        ref.read(serverPinsStoreProvider).export(),
       ),
     // API tokens of servers (Keychain/Keystore) only with login data, e.g.
     // to move to another device.
     if (option.server && option.credentials)
-      Future.value(
-        ServerAuthStore.exportBackup(ref.read(serverRepoProvider).servers),
-      ),
+      ServerAuthStore.exportBackup(ref.read(serverRepoProvider).servers),
   ];
 
   // Own temp folder per run, so a manual and an automatic backup can't clash.
@@ -105,15 +98,14 @@ Future<String> writeBackupFile(
   temp.createSync(recursive: true);
   try {
     final zipPath = path.join(temp.path, 'data.zip');
-    final encoder = ZipFileEncoder();
-    encoder.create(zipPath);
+    final encoder = ZipFileEncoder()..create(zipPath);
     await Future.wait(
       entries.map((entry) async {
         final item = await entry;
         final data = item.value;
         if (data is List && data.isEmpty) return;
 
-        final file = File('${temp.path}/${item.key}.json');
+        final file = File(path.join(temp.path, '${item.key}.json'));
         await file.writeAsString(jsonEncode(data));
         return encoder.addFile(file);
       }),
@@ -141,8 +133,6 @@ class DataBackupState extends _$DataBackupState {
   BackupResult build() {
     return const BackupResult.idle();
   }
-
-  Future<Directory> _backupDir() => backupDirectory(ref);
 
   void _invalidateProviders() {
     ref.invalidate(serverStateProvider);
@@ -178,7 +168,7 @@ class DataBackupState extends _$DataBackupState {
   }
 
   Future<void> _restore({Future<bool?> Function()? onConfirm}) async {
-    final backupsDir = await _backupDir();
+    final backupsDir = await backupDirectory(ref);
     await FilePicker.clearTemporaryFiles();
 
     final picked = await FilePicker.pickFile(
@@ -199,9 +189,8 @@ class DataBackupState extends _$DataBackupState {
       return;
     }
 
-    final confirm = onConfirm ?? () async => true;
-    final continueRestore = await confirm.call() ?? false;
-    if (!continueRestore) {
+    final confirmed = onConfirm == null || (await onConfirm() ?? false);
+    if (!confirmed) {
       state = const BackupResult.idle();
       return;
     }
@@ -214,42 +203,30 @@ class DataBackupState extends _$DataBackupState {
       switch (json.name.replaceAll('.json', '')) {
         case UserServerRepo.key:
           await ref.read(serverRepoProvider).import(content);
-          break;
         case BooruTagsBlockerRepo.boxKey:
           await ref.read(tagsBlockerRepoProvider).import(content);
-          break;
         case UserFavoritePostRepo.key:
           await ref.read(favoritePostRepoProvider).import(content);
-          break;
         case UserSettingsRepo.key:
           await ref.read(settingsRepoProvider).import(content);
-          break;
         case UserSearchHistoryRepo.key:
           await ref.read(searchHistoryRepoProvider).import(content);
-          break;
         case MonbooruSender.backupKey:
           await MonbooruSender.importBackup(content);
-          break;
         case ServerAuthStore.backupKey:
           restoredTokens = await ServerAuthStore.importBackup(content);
-          break;
         case ReadingBackup.backupKey:
           await ReadingBackup.import(
             content,
             ref.read(readingProgressStoreProvider),
             ref.read(savedSearchStoreProvider),
           );
-          break;
         case ServerPins.backupKey:
           await ref.read(serverPinsStoreProvider).import(jsonDecode(content));
-          break;
         case ForYouFeedback.backupKey:
           await ref
               .read(forYouFeedbackStoreProvider)
               .import(jsonDecode(content));
-          break;
-        default:
-          break;
       }
     }
 
