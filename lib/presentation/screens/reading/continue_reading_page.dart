@@ -22,11 +22,11 @@ class ContinueReadingPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final servers = ref.watch(serverStateProvider);
+    final serverIds = {for (final it in ref.watch(serverStateProvider)) it.id};
     final recent = ref.watch(continueReadingProvider);
     // Posts of servers that were removed can't be opened anymore.
     final posts = (recent.value ?? const <Post>[])
-        .where((it) => servers.any((s) => s.id == it.serverId))
+        .where((it) => serverIds.contains(it.serverId))
         .toList();
     final scrollController = useMemoized(AutoScrollController.new);
     useEffect(() => scrollController.dispose, [scrollController]);
@@ -61,11 +61,9 @@ class ContinueReadingPage extends HookConsumerWidget {
                   PostSelectionAction(
                     icon: Icons.playlist_remove,
                     tooltip: context.t.continueReading.removeSelected,
-                    onPressed: (context, selected) async {
-                      await ref
-                          .read(readingProgressStoreProvider)
-                          .forgetAll(selected);
-                    },
+                    onPressed: (context, selected) => ref
+                        .read(readingProgressStoreProvider)
+                        .forgetAll(selected),
                   ),
                 ],
                 // long-press a thumbnail to select

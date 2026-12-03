@@ -97,8 +97,8 @@ class _Basis {
 /// Posts of the current server for the tags the user is into, taken from
 /// their favorites, what they sent to Monbooru, their Monbooru library and
 /// what they gave a thumbs up. Each refresh picks a few of those tags
-/// anew, plus one the feed discovers among their results. The user can ask for more, less or none
-/// of a tag and hide posts.
+/// anew, plus one the feed discovers among their results. The user can ask
+/// for more, less or none of a tag and hide posts.
 @RoutePage()
 class ForYouPage extends HookConsumerWidget {
   const ForYouPage({super.key, required this.session});
@@ -478,11 +478,7 @@ class ForYouPage extends HookConsumerWidget {
       ],
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            all
-                ? '${t.title} · ${t.allServers}'
-                : '${t.title} · ${server.name}',
-          ),
+          title: Text('${t.title} · ${all ? t.allServers : server.name}'),
           actions: [
             PopupMenuButton<String>(
               tooltip: t.servers,

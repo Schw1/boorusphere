@@ -155,7 +155,7 @@ class MonbooruHistoryPage extends HookConsumerWidget {
   }
 }
 
-class _Tile extends HookConsumerWidget {
+class _Tile extends ConsumerWidget {
   const _Tile({required this.entry, required this.onTap});
 
   final MonbooruHistoryEntry entry;
@@ -256,9 +256,7 @@ class _Tile extends HookConsumerWidget {
             .read(monbooruQueueProvider)
             .send(
               entry.post,
-              onReport: (report) {
-                showRootSnackBar((c) => report.describe(c));
-              },
+              onReport: (report) => showRootSnackBar(report.describe),
             );
         messenger
           ..hideCurrentSnackBar()

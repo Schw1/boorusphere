@@ -155,15 +155,13 @@ class PostFavoriteButton extends HookConsumerWidget {
     return IconButton(
       padding: const EdgeInsets.all(16),
       color: Colors.white,
-      icon: isFav
-          ? Icon(Icons.favorite, color: animation)
-          : Icon(Icons.favorite_border, color: animation),
+      icon: Icon(
+        isFav ? Icons.favorite : Icons.favorite_border,
+        color: animation,
+      ),
       onPressed: () {
-        if (isFav) {
-          ref.read(favoritePostStateProvider.notifier).remove(post);
-        } else {
-          ref.read(favoritePostStateProvider.notifier).save(post);
-        }
+        final favorites = ref.read(favoritePostStateProvider.notifier);
+        isFav ? favorites.remove(post) : favorites.save(post);
       },
     );
   }
@@ -208,7 +206,7 @@ class PostDownloadButton extends HookConsumerWidget {
               : () async {
                   pending.value = true;
                   await DownloaderDialog.show(context, ref, post);
-                  pending.value = false;
+                  if (context.mounted) pending.value = false;
                 },
           disabledColor: context.colorScheme.primary,
         ),
@@ -242,25 +240,25 @@ class PostMonbooruButton extends HookConsumerWidget {
     if (isFromMonbooru) return const SizedBox.shrink();
 
     final t = context.t.monbooru;
-    final Widget icon;
-    final String tooltip;
-    if (state.isBusy) {
-      icon = const SizedBox(
-        width: 24,
-        height: 24,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      );
-      tooltip = t.send;
-    } else if (state.isInMonbooru) {
-      icon = Icon(Icons.cloud_done, color: Colors.lightGreenAccent.shade200);
-      tooltip = t.present;
-    } else if (state.status == MonbooruPostStatus.failed) {
-      icon = Icon(Icons.cloud_off_outlined, color: Colors.redAccent.shade100);
-      tooltip = t.send;
-    } else {
-      icon = const Icon(Icons.cloud_upload_outlined);
-      tooltip = t.send;
-    }
+    final (Widget icon, String tooltip) = switch (state) {
+      MonbooruPostState(isBusy: true) => (
+        const SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        t.send,
+      ),
+      MonbooruPostState(isInMonbooru: true) => (
+        Icon(Icons.cloud_done, color: Colors.lightGreenAccent.shade200),
+        t.present,
+      ),
+      MonbooruPostState(status: MonbooruPostStatus.failed) => (
+        Icon(Icons.cloud_off_outlined, color: Colors.redAccent.shade100),
+        t.send,
+      ),
+      _ => (const Icon(Icons.cloud_upload_outlined), t.send),
+    };
 
     return IconButton(
       padding: const EdgeInsets.all(16),
@@ -281,7 +279,7 @@ class PostMonbooruButton extends HookConsumerWidget {
                 post,
                 onReport: (report) {
                   if (report.isFailure) {
-                    showRootSnackBar((c) => report.describe(c));
+                    showRootSnackBar(report.describe);
                   }
                 },
               );

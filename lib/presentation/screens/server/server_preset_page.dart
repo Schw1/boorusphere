@@ -24,18 +24,19 @@ class ServerPresetPage extends ConsumerWidget {
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
-            children: all.map((it) {
-              return ListTile(
-                title: Text(it.name),
-                subtitle: Text(it.homepage),
-                leading: Favicon(url: it.homepage),
-                dense: true,
-                onTap: () {
-                  onReturned?.call(it);
-                  context.router.maybePop();
-                },
-              );
-            }).toList(),
+            children: [
+              for (final it in all)
+                ListTile(
+                  title: Text(it.name),
+                  subtitle: Text(it.homepage),
+                  leading: Favicon(url: it.homepage),
+                  dense: true,
+                  onTap: () {
+                    onReturned?.call(it);
+                    context.router.maybePop();
+                  },
+                ),
+            ],
           ),
         ),
       ),

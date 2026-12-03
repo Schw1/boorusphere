@@ -95,6 +95,18 @@ class _Section extends StatelessWidget {
   }
 }
 
+/// The description under a setting.
+class _Desc extends StatelessWidget {
+  const _Desc(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(padding: const EdgeInsets.only(top: 8), child: Text(text));
+  }
+}
+
 class _HideMedia extends HookConsumerWidget {
   const _HideMedia();
 
@@ -107,10 +119,7 @@ class _HideMedia extends HookConsumerWidget {
 
     return SwitchListTile(
       title: Text(context.t.settings.hideMedia.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.hideMedia.desc),
-      ),
+      subtitle: _Desc(context.t.settings.hideMedia.desc),
       value: sharedStorageHandle.isHidden,
       onChanged: (value) async {
         await sharedStorageHandle.hide(value);
@@ -132,10 +141,7 @@ class _SaveToPhotos extends ConsumerWidget {
 
     return SwitchListTile(
       title: Text(context.t.settings.saveToPhotos.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.saveToPhotos.desc),
-      ),
+      subtitle: _Desc(context.t.settings.saveToPhotos.desc),
       value: value,
       onChanged: (enable) async {
         final notifier = ref.read(downloadSettingStateProvider.notifier);
@@ -174,14 +180,10 @@ class _DownloadQuality extends ConsumerWidget {
             onChanged: (x) => context.navigator.pop(x),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: DownloadQuality.values
-                  .map(
-                    (e) => RadioListTile(
-                      value: e,
-                      title: Text(e.describe(context)),
-                    ),
-                  )
-                  .toList(),
+              children: [
+                for (final it in DownloadQuality.values)
+                  RadioListTile(value: it, title: Text(it.describe(context))),
+              ],
             ),
           ),
         );
@@ -196,10 +198,7 @@ class _DownloadQuality extends ConsumerWidget {
     );
     return ListTile(
       title: Text(context.t.downloads.quality),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(quality.describe(context)),
-      ),
+      subtitle: _Desc(quality.describe(context)),
       onTap: () async {
         final result = await selectQuality(context, quality);
         if (result != null) {
@@ -213,6 +212,8 @@ class _DownloadQuality extends ConsumerWidget {
 }
 
 class _CurrentLanguage extends ConsumerWidget {
+  const _CurrentLanguage();
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(uiSettingStateProvider.select((ui) => ui.locale));
@@ -228,14 +229,10 @@ class _MidnightMode extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return SwitchListTile(
       title: Text(context.t.settings.midnightTheme.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.midnightTheme.desc),
-      ),
+      subtitle: _Desc(context.t.settings.midnightTheme.desc),
       value: ref.watch(uiSettingStateProvider.select((ui) => ui.midnightMode)),
-      onChanged: (value) {
-        ref.read(uiSettingStateProvider.notifier).setMidnightMode(value);
-      },
+      onChanged: (value) =>
+          ref.read(uiSettingStateProvider.notifier).setMidnightMode(value),
     );
   }
 }
@@ -247,14 +244,10 @@ class _UiBlur extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return SwitchListTile(
       title: Text(context.t.settings.uiBlur.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.uiBlur.desc),
-      ),
+      subtitle: _Desc(context.t.settings.uiBlur.desc),
       value: ref.watch(uiSettingStateProvider.select((ui) => ui.blur)),
-      onChanged: (value) {
-        ref.read(uiSettingStateProvider.notifier).showBlur(value);
-      },
+      onChanged: (value) =>
+          ref.read(uiSettingStateProvider.notifier).showBlur(value),
     );
   }
 }
@@ -266,18 +259,13 @@ class _BlurContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return SwitchListTile(
       title: Text(context.t.settings.blurContent.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.blurContent.desc),
-      ),
+      subtitle: _Desc(context.t.settings.blurContent.desc),
       value: ref.watch(
         contentSettingStateProvider.select((it) => it.blurExplicit),
       ),
-      onChanged: (value) {
-        ref
-            .read(contentSettingStateProvider.notifier)
-            .setBlurExplicitPost(value);
-      },
+      onChanged: (value) => ref
+          .read(contentSettingStateProvider.notifier)
+          .setBlurExplicitPost(value),
     );
   }
 }
@@ -289,16 +277,13 @@ class _BlurTimelineOnly extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final contentSettings = ref.watch(contentSettingStateProvider);
 
-    setBlurTimelineOnly(value) {
-      ref.read(contentSettingStateProvider.notifier).setBlurTimelineOnly(value);
-    }
+    void setBlurTimelineOnly(bool value) => ref
+        .read(contentSettingStateProvider.notifier)
+        .setBlurTimelineOnly(value);
 
     return SwitchListTile(
       title: Text(context.t.settings.blurTimelineOnly.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.blurTimelineOnly.desc),
-      ),
+      subtitle: _Desc(context.t.settings.blurTimelineOnly.desc),
       value: contentSettings.blurTimelineOnly,
       onChanged: contentSettings.blurExplicit ? setBlurTimelineOnly : null,
     );
@@ -312,14 +297,10 @@ class _ImeIncognito extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return SwitchListTile(
       title: Text(context.t.settings.imeIncognito.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.imeIncognito.desc),
-      ),
+      subtitle: _Desc(context.t.settings.imeIncognito.desc),
       value: ref.watch(uiSettingStateProvider.select((ui) => ui.imeIncognito)),
-      onChanged: (value) {
-        ref.read(uiSettingStateProvider.notifier).setImeIncognito(value);
-      },
+      onChanged: (value) =>
+          ref.read(uiSettingStateProvider.notifier).setImeIncognito(value),
     );
   }
 }
@@ -331,13 +312,11 @@ class _Language extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       title: Text(context.t.settings.lang.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
+      subtitle: const Padding(
+        padding: EdgeInsets.only(top: 8),
         child: _CurrentLanguage(),
       ),
-      onTap: () {
-        context.router.push(const LanguageSettingsRoute());
-      },
+      onTap: () => context.router.push(const LanguageSettingsRoute()),
     );
   }
 }
@@ -349,18 +328,13 @@ class _LoadOriginal extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return SwitchListTile(
       title: Text(context.t.settings.loadOg.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.loadOg.desc),
-      ),
+      subtitle: _Desc(context.t.settings.loadOg.desc),
       value: ref.watch(
         contentSettingStateProvider.select((it) => it.loadOriginal),
       ),
-      onChanged: (value) {
-        ref
-            .read(contentSettingStateProvider.notifier)
-            .setLoadOriginalPost(value);
-      },
+      onChanged: (value) => ref
+          .read(contentSettingStateProvider.notifier)
+          .setLoadOriginalPost(value),
     );
   }
 }
@@ -372,11 +346,8 @@ class _PostLimit extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
       title: Text(context.t.settings.postLimit.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.postLimit.desc),
-      ),
-      trailing: DropdownButton(
+      subtitle: _Desc(context.t.settings.postLimit.desc),
+      trailing: DropdownButton<int>(
         menuMaxHeight: 178,
         value: ref.watch(
           serverSettingStateProvider.select((it) => it.postLimit),
@@ -384,14 +355,13 @@ class _PostLimit extends ConsumerWidget {
         elevation: 1,
         underline: const SizedBox.shrink(),
         borderRadius: const BorderRadius.all(Radius.circular(5)),
-        items: List<DropdownMenuItem<int>>.generate(10, (i) {
-          final x = i * 10 + 10;
-          return DropdownMenuItem(value: x, child: Text('$x'));
-        }),
+        items: [
+          for (var x = 10; x <= 100; x += 10)
+            DropdownMenuItem(value: x, child: Text('$x')),
+        ],
         onChanged: (value) {
-          ref
-              .read(serverSettingStateProvider.notifier)
-              .setPostLimit(value as int);
+          if (value == null) return;
+          ref.read(serverSettingStateProvider.notifier).setPostLimit(value);
         },
       ),
     );
@@ -405,13 +375,8 @@ class _BackupRestore extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       title: Text(context.t.dataBackup.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.dataBackup.desc),
-      ),
-      onTap: () {
-        context.router.push(const DataBackupRoute());
-      },
+      subtitle: _Desc(context.t.dataBackup.desc),
+      onTap: () => context.router.push(const DataBackupRoute()),
     );
   }
 }
@@ -423,10 +388,7 @@ class _ClearCache extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
       title: Text(context.t.settings.clearCache.title),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(context.t.settings.clearCache.desc),
-      ),
+      subtitle: _Desc(context.t.settings.clearCache.desc),
       onTap: () async {
         context.scaffoldMessenger.showSnackBar(
           SnackBar(

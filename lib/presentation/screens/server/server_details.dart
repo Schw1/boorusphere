@@ -21,16 +21,15 @@ class ServerDetails extends HookConsumerWidget {
   });
 
   final Server server;
-  final Function(Server) onSubmitted;
+  final void Function(Server server) onSubmitted;
   final bool isEditing;
 
-  bool hasProperServerQuery(String? value) {
-    if (value == null) {
-      return false;
-    }
+  static final _pageParameter = RegExp(r'\{(page-id|post-offset)\}');
 
+  static bool hasProperServerQuery(String? value) {
+    if (value == null) return false;
     return value.contains('{tags}') &&
-        value.contains(RegExp(r'\{(page-id|post-offset)\}')) &&
+        value.contains(_pageParameter) &&
         // nhentai has a fixed page size and no limit parameter
         (value.contains('{post-limit}') || value.contains('api/v2/search'));
   }
@@ -100,7 +99,7 @@ class ServerDetails extends HookConsumerWidget {
         urlSuffix: cUrlSuffix.text,
       );
 
-      onSubmitted.call(newData);
+      onSubmitted(newData);
     }
 
     final parsers = ref.read(booruParsersProvider);
@@ -123,16 +122,9 @@ class ServerDetails extends HookConsumerWidget {
                       border: const UnderlineInputBorder(),
                       labelText: context.t.servers.id,
                     ),
-                    validator: (value) {
-                      final serverName = servers.map((it) => it.id);
-                      if (!isEditing && serverName.contains(value)) {
-                        return context.t.servers.alreadyExists(
-                          name: value ?? '',
-                        );
-                      }
-
-                      return null;
-                    },
+                    validator: (value) => servers.any((it) => it.id == value)
+                        ? context.t.servers.alreadyExists(name: value ?? '')
+                        : null,
                   )
                 else
                   TextFormField(
@@ -190,13 +182,9 @@ class ServerDetails extends HookConsumerWidget {
                     border: const UnderlineInputBorder(),
                     labelText: context.t.serverQuery.search,
                   ),
-                  validator: (value) {
-                    if (hasProperServerQuery(value)) {
-                      return null;
-                    }
-
-                    return context.t.servers.invalidSearchQuery;
-                  },
+                  validator: (value) => hasProperServerQuery(value)
+                      ? null
+                      : context.t.servers.invalidSearchQuery,
                 ),
                 TextFormField(
                   minLines: 1,
@@ -244,7 +232,7 @@ class ServerDetails extends HookConsumerWidget {
   }
 }
 
-class ParserSelector extends HookWidget {
+class ParserSelector extends StatelessWidget {
   const ParserSelector({
     super.key,
     required List<BooruParser> parsers,
@@ -324,7 +312,7 @@ class ParserSelector extends HookWidget {
           onTap: () async {
             FocusScope.of(context).unfocus();
 
-            onChanged.call(await selectParser(context, label, parsers, value));
+            onChanged(await selectParser(context, label, parsers, value));
           },
         ),
       ],

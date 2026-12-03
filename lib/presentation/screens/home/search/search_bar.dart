@@ -48,7 +48,7 @@ class HomeSearchBar extends HookConsumerWidget {
       }
 
       final current = position.pixels;
-      final offset = (delta.value.first + current - delta.value.last);
+      final offset = delta.value.first + current - delta.value.last;
       final boundary = offset.clamp(-threshold, threshold);
       delta.value = [boundary, current];
     }, []);
@@ -143,7 +143,7 @@ class HomeSearchBar extends HookConsumerWidget {
     );
   }
 
-  static double innerHeight = kBottomNavigationBarHeight + 12;
+  static const innerHeight = kBottomNavigationBarHeight + 12;
 }
 
 class _SearchField extends HookConsumerWidget {

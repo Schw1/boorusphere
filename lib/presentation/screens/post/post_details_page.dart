@@ -39,7 +39,7 @@ class PostDetailsPage extends HookConsumerWidget with ClipboardMixins {
     // nhentai: tag names only come with the gallery.
     final gallery = isGallery ? ref.watch(nhentaiGalleryProvider(post)) : null;
 
-    onTagPressed(tag) {
+    void onTagPressed(String tag) {
       if (!selectedtag.value.contains(tag)) {
         // update the state instead of the list to allow us listening to the
         // length of list for FAB visibility
@@ -49,8 +49,8 @@ class PostDetailsPage extends HookConsumerWidget with ClipboardMixins {
       }
     }
 
-    updateSearch(Iterable<String> tags) {
-      final newQuery = Set.from(tags).join(' ');
+    void updateSearch(Iterable<String> tags) {
+      final newQuery = tags.toSet().join(' ');
       if (newQuery.isEmpty) return;
       context.router.push(
         HomeRoute(session: session.copyWith(query: newQuery)),
@@ -162,43 +162,21 @@ class PostDetailsPage extends HookConsumerWidget with ClipboardMixins {
                           isSelected: selectedtag.value.contains,
                           onSelected: onTagPressed,
                         )
-                      else ...[
-                        if (post.tagsMeta.isNotEmpty)
-                          _TagsView(
-                            label: context.t.meta,
-                            tags: post.tagsMeta,
-                            isSelected: selectedtag.value.contains,
-                            onSelected: onTagPressed,
-                          ),
-                        if (post.tagsArtist.isNotEmpty)
-                          _TagsView(
-                            label: context.t.artist,
-                            tags: post.tagsArtist,
-                            isSelected: selectedtag.value.contains,
-                            onSelected: onTagPressed,
-                          ),
-                        if (post.tagsCharacter.isNotEmpty)
-                          _TagsView(
-                            label: context.t.character,
-                            tags: post.tagsCharacter,
-                            isSelected: selectedtag.value.contains,
-                            onSelected: onTagPressed,
-                          ),
-                        if (post.tagsCopyright.isNotEmpty)
-                          _TagsView(
-                            label: context.t.copyright,
-                            tags: post.tagsCopyright,
-                            isSelected: selectedtag.value.contains,
-                            onSelected: onTagPressed,
-                          ),
-                        if (post.tagsGeneral.isNotEmpty)
-                          _TagsView(
-                            label: context.t.general,
-                            tags: post.tagsGeneral,
-                            isSelected: selectedtag.value.contains,
-                            onSelected: onTagPressed,
-                          ),
-                      ],
+                      else
+                        for (final (label, tags) in [
+                          (context.t.meta, post.tagsMeta),
+                          (context.t.artist, post.tagsArtist),
+                          (context.t.character, post.tagsCharacter),
+                          (context.t.copyright, post.tagsCopyright),
+                          (context.t.general, post.tagsGeneral),
+                        ])
+                          if (tags.isNotEmpty)
+                            _TagsView(
+                              label: label,
+                              tags: tags,
+                              isSelected: selectedtag.value.contains,
+                              onSelected: onTagPressed,
+                            ),
                     ],
                   ),
                 ),
@@ -255,9 +233,7 @@ class PostDetailsPage extends HookConsumerWidget with ClipboardMixins {
           SpeedDialChild(
             child: const Icon(Icons.search),
             label: context.t.actionTag.search,
-            onTap: () {
-              updateSearch(selectedtag.value);
-            },
+            onTap: () => updateSearch(selectedtag.value),
           ),
         ],
       ),
@@ -405,9 +381,7 @@ class _CopyButton extends StatelessWidget with ClipboardMixins {
   Widget build(BuildContext context) {
     return IconButton(
       iconSize: 18,
-      onPressed: () {
-        clip(context, text);
-      },
+      onPressed: () => clip(context, text),
       icon: const Icon(Icons.copy),
     );
   }

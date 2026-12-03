@@ -45,9 +45,7 @@ class PostUnknown extends ConsumerWidget {
               context.t.unsupportedMedia(fileExt: post.content.url.fileExt),
             ),
             actionTitle: Text(context.t.openExternally),
-            onPressed: () {
-              openWebUrl(post.originalFile);
-            },
+            onPressed: () => openWebUrl(post.originalFile),
           ),
         ),
       ],

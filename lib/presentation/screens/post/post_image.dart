@@ -6,7 +6,6 @@ import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/booru/post_headers_factory.dart';
 import 'package:boorusphere/presentation/provider/fullscreen_state.dart';
 import 'package:boorusphere/presentation/provider/settings/content_setting_state.dart';
-import 'package:boorusphere/presentation/provider/settings/entity/booru_rating.dart';
 import 'package:boorusphere/presentation/screens/post/post_notes_overlay.dart';
 import 'package:boorusphere/presentation/screens/post/post_placeholder_image.dart';
 import 'package:boorusphere/presentation/screens/post/quickbar.dart';
@@ -39,12 +38,6 @@ class PostImage extends HookConsumerWidget {
     final zoomed = useMemoized(() => ValueNotifier(false));
     useEffect(() => zoomed.dispose, [zoomed]);
 
-    useEffect(() {
-      if (post.rating != BooruRating.explicit || !shouldBlurExplicit) {
-        return;
-      }
-    }, []);
-
     // An archive's original file is the .cbz; its cover is shown.
     final url = post.viewerUrl(loadOriginal: contentSetting.loadOriginal);
     final decodeSize = post.viewerDecodeSize(url);
@@ -56,9 +49,7 @@ class PostImage extends HookConsumerWidget {
         : deviceRatio / imageRatio;
 
     return GestureDetector(
-      onTap: () {
-        ref.read(fullscreenStateProvider.notifier).toggle();
-      },
+      onTap: () => ref.read(fullscreenStateProvider.notifier).toggle(),
       child: Stack(
         alignment: Alignment.center,
         fit: StackFit.passthrough,
@@ -74,15 +65,13 @@ class PostImage extends HookConsumerWidget {
               mode: isBlur.value
                   ? ExtendedImageMode.none
                   : ExtendedImageMode.gesture,
-              initGestureConfigHandler: (state) {
-                return GestureConfig(
-                  maxScale: scaleRatio * 5,
-                  inPageView: true,
-                  gestureDetailsIsChanged: (details) {
-                    zoomed.value = (details?.totalScale ?? 1) > 1.01;
-                  },
-                );
-              },
+              initGestureConfigHandler: (_) => GestureConfig(
+                maxScale: scaleRatio * 5,
+                inPageView: true,
+                gestureDetailsIsChanged: (details) {
+                  zoomed.value = (details?.totalScale ?? 1) > 1.01;
+                },
+              ),
               handleLoadingProgress: true,
               beforePaintImage: (canvas, rect, image, paint) {
                 if (isBlur.value) {
@@ -148,11 +137,9 @@ class PostImage extends HookConsumerWidget {
                 stream: imageLoadState.stream,
                 builder: (context, snapshot) {
                   final data = snapshot.data;
-                  if (data is ExtendedImageState) {
-                    return _PostImageStatus(state: data);
-                  } else {
-                    return const SizedBox.shrink();
-                  }
+                  return data == null
+                      ? const SizedBox.shrink()
+                      : _PostImageStatus(state: data);
                 },
               ),
             ),
@@ -162,9 +149,7 @@ class PostImage extends HookConsumerWidget {
               child: QuickBar.action(
                 title: Text(context.t.unsafeContent),
                 actionTitle: Text(context.t.unblur),
-                onPressed: () {
-                  isBlur.value = false;
-                },
+                onPressed: () => isBlur.value = false,
               ),
             ),
         ],
