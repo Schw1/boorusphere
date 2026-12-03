@@ -4,7 +4,7 @@ import 'package:boorusphere/presentation/utils/entity/pixel_size.dart';
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter/widgets.dart';
 
-extension ImageProviderExt<T> on ImageProvider {
+extension ImageProviderExt on ImageProvider {
   Future<PixelSize> resolvePixelSize() {
     final completer = Completer<PixelSize>();
     final resolver = resolve(const ImageConfiguration());
@@ -20,21 +20,7 @@ extension ImageProviderExt<T> on ImageProvider {
 }
 
 extension ExtendedImageStateExt on ExtendedImageState {
-  bool get isFailed {
-    return extendedImageLoadState == LoadState.failed;
-  }
+  bool get isFailed => extendedImageLoadState == LoadState.failed;
 
-  bool get isCompleted {
-    return extendedImageLoadState == LoadState.completed;
-  }
-
-  Future<void> reload(
-    Function() block, {
-    Duration until = const Duration(milliseconds: 150),
-  }) async {
-    Future.delayed(until, (() {
-      reLoadImage();
-      block.call();
-    }));
-  }
+  bool get isCompleted => extendedImageLoadState == LoadState.completed;
 }

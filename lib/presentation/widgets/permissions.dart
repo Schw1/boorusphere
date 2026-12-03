@@ -18,9 +18,7 @@ Future<void>? showSystemAppSettingsDialog({
       content: Text(reason),
       actions: [
         TextButton(
-          onPressed: () {
-            context.navigator.pop();
-          },
+          onPressed: () => context.navigator.pop(),
           child: Text(context.t.cancel),
         ),
         ElevatedButton(

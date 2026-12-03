@@ -105,7 +105,7 @@ class _Home extends HookConsumerWidget {
         if (context.mounted) allowPop.value = false;
       }),
     );
-    clearMaybePop() {
+    void clearMaybePop() {
       allowPop.value = false;
       maybePopTimer.cancel();
     }
@@ -170,8 +170,7 @@ class _SlidableContainer extends HookConsumerWidget {
       duration: const Duration(milliseconds: 300),
     );
     final tween = CurveTween(curve: Curves.easeInOutSine).animate(animator);
-    final maxDrawerWidth =
-        (context.mediaQuery.size.width).clamp(0.0, 410.0) - 84;
+    final maxDrawerWidth = context.mediaQuery.size.width.clamp(0.0, 410.0) - 84;
     final canBeDragged = useState(true);
 
     final animationListener = useCallback(() {

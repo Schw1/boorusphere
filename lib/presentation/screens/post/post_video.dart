@@ -106,7 +106,7 @@ class _PostVideoContent extends HookConsumerWidget {
       onToolboxVisibilityChange.call(value);
     }
 
-    scheduleHide() {
+    void scheduleHide() {
       if (!context.mounted) return;
       hideTimer.value?.cancel();
       hideTimer.value = Timer(const Duration(seconds: 2), () {

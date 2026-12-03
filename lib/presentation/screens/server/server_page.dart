@@ -65,9 +65,6 @@ class _Content extends ConsumerWidget {
                       ],
                     ),
                   );
-                  break;
-                default:
-                  break;
               }
             },
             itemBuilder: (context) {
@@ -95,7 +92,6 @@ class _Content extends ConsumerWidget {
                       switch (value) {
                         case 'edit':
                           context.router.push(ServerEditorRoute(server: it));
-                          break;
                         case 'remove':
                           if (servers.length == 1) {
                             context.scaffoldMessenger.showSnackBar(
@@ -110,9 +106,6 @@ class _Content extends ConsumerWidget {
                           }
 
                           ref.read(serverStateProvider.notifier).remove(it);
-                          break;
-                        default:
-                          break;
                       }
                     },
                     itemBuilder: (context) {

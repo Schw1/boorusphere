@@ -24,19 +24,16 @@ class LicenseData {
   final _licenses = <LicenseEntry>[];
 
   void add(LicenseEntry entry) {
-    for (final String package in entry.packages) {
-      _packages.add(package);
-    }
+    _packages.addAll(entry.packages);
     _licenses.add(entry);
   }
 
-  Map<String, Iterable<LicenseEntry>> toMap() {
-    return Map.fromEntries(
-      _packages.sorted().map(
-        (it) => MapEntry(it, _licenses.where((e) => e.packages.contains(it))),
-      ),
-    );
-  }
+  /// Licenses by package, packages sorted by name. The lists are built
+  /// once here, not again whenever the pages read them.
+  Map<String, Iterable<LicenseEntry>> toMap() => {
+    for (final package in _packages.sorted())
+      package: _licenses.where((e) => e.packages.contains(package)).toList(),
+  };
 }
 
 @RoutePage()
@@ -51,12 +48,13 @@ class LicensesPage extends ConsumerWidget {
       body: SafeArea(
         child: registry.maybeWhen(
           data: (data) {
+            final packages = data.entries.toList();
             return ListView.builder(
               padding: EdgeInsets.zero,
-              itemCount: data.length,
+              itemCount: packages.length,
               itemBuilder: (context, index) {
-                final packageName = data.keys.elementAt(index);
-                final packageLicenses = data.values.elementAt(index);
+                final MapEntry(key: packageName, value: packageLicenses) =
+                    packages[index];
                 final count = packageLicenses.length;
                 return ListTile(
                   title: Text(packageName),

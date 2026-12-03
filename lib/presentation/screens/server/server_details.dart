@@ -69,7 +69,7 @@ class ServerDetails extends HookConsumerWidget {
       cUrlSuffix.text = server.urlSuffix;
     }, [server]);
 
-    openPresetPage() {
+    void openPresetPage() {
       context.router.push(
         ServerPresetRoute(
           onReturned: (newData) {
@@ -83,7 +83,7 @@ class ServerDetails extends HookConsumerWidget {
       );
     }
 
-    onSave() {
+    void onSave() {
       if (formKey.currentState?.validate() != true) {
         return;
       }

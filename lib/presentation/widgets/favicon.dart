@@ -260,6 +260,7 @@ class FaviconLoader {
     return head.startsWith('<!doctype html') || head.startsWith('<html');
   }
 
+  static final _whitespace = RegExp(r'\s+');
   static final _linkTag = RegExp(r'<link\b[^>]*>', caseSensitive: false);
   static final _rel = RegExp(
     r'''rel\s*=\s*["']([^"']*)["']''',
@@ -275,7 +276,7 @@ class FaviconLoader {
     final result = <String>[];
     for (final tag in _linkTag.allMatches(html).map((m) => m.group(0)!)) {
       final rel = _rel.firstMatch(tag)?.group(1)?.toLowerCase() ?? '';
-      if (!rel.split(RegExp(r'\s+')).any((r) => r.contains('icon'))) continue;
+      if (!rel.split(_whitespace).any((r) => r.contains('icon'))) continue;
       final href = _href.firstMatch(tag)?.group(1)?.trim();
       if (href == null || href.isEmpty) continue;
       if (href.toLowerCase().split('?').first.endsWith('.svg')) continue;

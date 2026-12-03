@@ -8,29 +8,17 @@ enum DownloadFilter {
   failed,
   downloaded;
 
-  DownloadStatus? toStatus() {
-    switch (this) {
-      case failed:
-        return DownloadStatus.failed;
-      case downloading:
-        return DownloadStatus.downloading;
-      case downloaded:
-        return DownloadStatus.downloaded;
-      default:
-        return null;
-    }
-  }
+  DownloadStatus? toStatus() => switch (this) {
+    failed => DownloadStatus.failed,
+    downloading => DownloadStatus.downloading,
+    downloaded => DownloadStatus.downloaded,
+    none => null,
+  };
 
-  String describe(BuildContext context) {
-    switch (this) {
-      case failed:
-        return context.t.downloads.status.failed;
-      case downloading:
-        return context.t.downloads.status.downloading;
-      case downloaded:
-        return context.t.downloads.status.downloaded;
-      default:
-        return context.t.downloads.noFilter;
-    }
-  }
+  String describe(BuildContext context) => switch (this) {
+    failed => context.t.downloads.status.failed,
+    downloading => context.t.downloads.status.downloading,
+    downloaded => context.t.downloads.status.downloaded,
+    none => context.t.downloads.noFilter,
+  };
 }

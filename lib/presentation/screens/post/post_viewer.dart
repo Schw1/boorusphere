@@ -122,25 +122,19 @@ class PostViewer extends HookConsumerWidget {
                   precachePosts(index, loadOriginal);
 
                   final post = posts.elementAt(index);
-                  final Widget widget;
-                  switch (post.content.type) {
-                    case PostType.photo:
-                      widget = post.isArchive
+                  final Widget widget = switch (post.content.type) {
+                    PostType.photo =>
+                      post.isArchive
                           ? PostArchive(post: post)
-                          : PostImage(post: post);
-                      break;
-                    case PostType.video:
-                      widget = PostVideo(
-                        post: post,
-                        onToolboxVisibilityChange: (visible) {
-                          showAppbar.value = visible;
-                        },
-                      );
-                      break;
-                    default:
-                      widget = PostUnknown(post: post);
-                      break;
-                  }
+                          : PostImage(post: post),
+                    PostType.video => PostVideo(
+                      post: post,
+                      onToolboxVisibilityChange: (visible) {
+                        showAppbar.value = visible;
+                      },
+                    ),
+                    PostType.unsupported => PostUnknown(post: post),
+                  };
                   return HeroMode(
                     enabled: index == currentPage.value,
                     child: ClipRect(child: widget),

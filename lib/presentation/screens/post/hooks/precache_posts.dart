@@ -71,7 +71,7 @@ class _PrecachePostsState extends HookState<_Precacher, _PrecachePostsHook> {
 
   void _precachePosts(int i, bool showOG) {
     if (!context.mounted) return;
-    for (var post in _postsInRange(i, hook.range)) {
+    for (final post in _postsInRange(i, hook.range)) {
       _precacheImagePost(post, showOG);
     }
   }

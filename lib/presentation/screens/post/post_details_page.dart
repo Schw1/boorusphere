@@ -126,8 +126,7 @@ class PostDetailsPage extends HookConsumerWidget with ClipboardMixins {
                   title: Text(context.t.fileOg),
                   subtitle: _LinkSubtitle(
                     post.originalFile,
-                    label:
-                        '${post.originalSize.toString()}, ${post.originalFile.fileExt}',
+                    label: '${post.originalSize}, ${post.originalFile.fileExt}',
                   ),
                   trailing: _CopyButton(post.originalFile),
                 ),
