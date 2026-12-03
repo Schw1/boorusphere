@@ -2,18 +2,20 @@ import 'dart:math';
 
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 
-/// What the user told the feed: tags they want more of ([more]), tags it
-/// should not search for ([less]), and the tags of posts they marked as
-/// not interesting ([disliked], by how many of those posts have each).
+/// What the user told the feed: tags they want more of ([more]), less of
+/// ([less]) or never ([never]), and the tags of posts they marked as not
+/// interesting ([disliked], by how many of those posts have each).
 class ForYouTaste {
   const ForYouTaste({
     this.more = const {},
     this.less = const {},
+    this.never = const {},
     this.disliked = const {},
   });
 
   final Set<String> more;
   final Set<String> less;
+  final Set<String> never;
   final Map<String, int> disliked;
 
   static const none = ForYouTaste();
@@ -68,8 +70,8 @@ class ForYou {
   /// Same as `Post.viewId` (presentation layer).
   static String keyOf(Post post) => '${post.id}-${post.serverId}';
 
-  /// A tag only counts from this many posts on.
-  static const minCount = 2;
+  /// A tag counts from this many posts on.
+  static const minCount = 1;
 
   /// With at least [_commonSample] posts, tags in more than [_commonShare]
   /// of them (1girl, solo …) say little and are left out.
@@ -94,14 +96,23 @@ class ForYou {
   /// How much more a tag the user wants more of counts.
   static const moreFactor = 3;
 
-  /// Tags by how many of [posts] have them, most first. [blocked] tags and
-  /// tags of fewer than [minCount] posts are left out.
+  /// A tag the user wants more of counts at least as much as their
+  /// [_moreReference]th most common tag.
+  static const _moreReference = 5;
+
+  /// How much a tag the user wants less of still counts.
+  static const lessFactor = 0.25;
+
+  /// Tags with their weight, most first: how many of [posts] have them.
+  /// [blocked] tags are left out.
   ///
   /// The [taste] adjusts that: each post marked as not interesting takes
-  /// one off its tags, [ForYouTaste.less] tags are left out, and
-  /// [ForYouTaste.more] tags count [moreFactor] times (as if from
-  /// [minCount] posts when no post has them, e.g. a discovered tag).
-  static List<(String, int)> interests(
+  /// one off its tags, [ForYouTaste.never] tags are left out,
+  /// [ForYouTaste.less] tags count [lessFactor] as much, and
+  /// [ForYouTaste.more] tags [moreFactor] times as much, but at least as
+  /// much as the user's [_moreReference]th most common tag (also when no
+  /// post has them, e.g. a discovered tag).
+  static List<(String, double)> interests(
     Iterable<Post> posts, {
     Set<String> blocked = const {},
     ForYouTaste taste = ForYouTaste.none,
@@ -114,53 +125,55 @@ class ForYou {
       }
     }
     final total = unique.length;
-    final result = <(String, int)>[];
+    bool skipped(String tag) =>
+        blocked.contains(tag) ||
+        taste.never.contains(tag) ||
+        taste.more.contains(tag);
+    final result = <(String, double)>[];
     for (final MapEntry(:key, :value) in counts.entries) {
-      if (taste.more.contains(key)) continue;
       final count = value - (taste.disliked[key] ?? 0);
       if (count >= minCount &&
-          !blocked.contains(key) &&
-          !taste.less.contains(key) &&
+          !skipped(key) &&
           !(total >= _commonSample && value > total * _commonShare)) {
-        result.add((key, count));
+        final less = taste.less.contains(key);
+        result.add((key, less ? count * lessFactor : count.toDouble()));
       }
     }
+    result.sort(_byWeight);
+    final reference = result.length >= _moreReference
+        ? result[_moreReference - 1].$2
+        : 0.0;
     for (final tag in taste.more) {
-      if (blocked.contains(tag) || taste.less.contains(tag)) continue;
+      if (blocked.contains(tag) || taste.never.contains(tag)) continue;
       final count = max(counts[tag] ?? 0, minCount);
-      result.add((tag, count * moreFactor));
+      result.add((tag, max(count * moreFactor, reference).toDouble()));
     }
-    return result..sort(_byCount);
+    return result..sort(_byWeight);
   }
 
-  static int _byCount((String, int) a, (String, int) b) {
-    final byCount = b.$2.compareTo(a.$2);
-    return byCount != 0 ? byCount : a.$1.compareTo(b.$1);
+  static int _byWeight((String, num) a, (String, num) b) {
+    final byWeight = b.$2.compareTo(a.$2);
+    return byWeight != 0 ? byWeight : a.$1.compareTo(b.$1);
   }
 
-  /// [count] different tags from the [top] interests. Tags with more posts
-  /// come up more often, but only by the square root of their count, so
-  /// the top few don't win every time. Tags in [avoid] (the last pick) are
-  /// left out while there are enough others. Tags in [always] (the ones
-  /// the user wants more of) can be picked even below the [top].
+  /// [count] different tags of [interests] (or only of the [top] ones),
+  /// each drawn by chance in proportion to its weight: common tags come up
+  /// more often, but every tag can. Tags in [avoid] (the last pick) are
+  /// left out while there are enough others.
   static List<String> pick(
-    List<(String, int)> interests, {
+    List<(String, num)> interests, {
     int count = 4,
-    int top = 30,
+    int? top,
     Set<String> avoid = const {},
-    Set<String> always = const {},
     Random? random,
   }) {
     final rnd = random ?? Random();
-    var pool = [
-      ...interests.take(top),
-      ...interests.skip(top).where((it) => always.contains(it.$1)),
-    ];
+    var pool = [...top == null ? interests : interests.take(top)];
     final fresh = pool.where((it) => !avoid.contains(it.$1)).toList();
     if (fresh.length >= count) pool = fresh;
     final picked = <String>[];
     while (picked.length < count && pool.isNotEmpty) {
-      final weights = [for (final it in pool) sqrt(it.$2.toDouble())];
+      final weights = [for (final it in pool) it.$2.toDouble()];
       var at = rnd.nextDouble() * weights.fold(0.0, (a, b) => a + b);
       var index = 0;
       while (index < pool.length - 1 && at >= weights[index]) {
@@ -230,6 +243,6 @@ class ForYou {
             !(total >= _commonSample && value > total * _discoverCommonShare))
           (key, named.contains(key) ? value * 2 : value),
     ];
-    return result..sort(_byCount);
+    return result..sort(_byWeight);
   }
 }

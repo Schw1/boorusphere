@@ -23,4 +23,5 @@ enum Setting {
   searchRandom,
   searchSort,
   searchLanguage,
+  forYouOrder,
 }

@@ -8,6 +8,7 @@ import 'package:boorusphere/data/repository/booru/parser/nhentai_json_parser.dar
 import 'package:boorusphere/data/repository/for_you.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
+import 'package:boorusphere/data/repository/setting/entity/setting.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
@@ -16,6 +17,7 @@ import 'package:boorusphere/presentation/provider/settings/server_setting_state.
 import 'package:boorusphere/presentation/provider/stores.dart';
 import 'package:boorusphere/presentation/provider/tags_blocker_state.dart';
 import 'package:boorusphere/presentation/routes/app_router.gr.dart';
+import 'package:boorusphere/presentation/screens/for_you/for_you_rating.dart';
 import 'package:boorusphere/presentation/screens/home/search_session.dart';
 import 'package:boorusphere/presentation/utils/extensions/post.dart';
 import 'package:boorusphere/presentation/widgets/notice_card.dart';
@@ -27,22 +29,38 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
+/// In which order the feed asks for each tag's posts: newest first, at
+/// random (from all of the tag's posts, old ones too), or some tags one
+/// way and some the other. Only for the feed; searches keep their own.
+enum ForYouOrder { newest, random, mixed }
+
 /// One search of the feed: a tag on a server, and the next page to load.
 /// A [discovered] tag is a new one the feed came across ([ForYou.discover]).
+/// A [random] search asks for a random order, kept by its [seed].
 class _Query {
-  _Query(this.tag, this.server, this.page, {this.discovered = false});
+  _Query(
+    this.tag,
+    this.server,
+    this.page, {
+    this.discovered = false,
+    this.random = false,
+    this.seed = 0,
+  });
 
   final String tag;
   final Server server;
   final bool discovered;
+  final bool random;
+  final int seed;
   int page;
   bool done = false;
 }
 
 /// Posts of the current server for the tags the user is into, taken from
-/// their favorites and what they sent to Monbooru. Each refresh picks a
-/// few of those tags anew, plus one the feed discovers among their
-/// results. The user can ask for more or less of a tag and hide posts.
+/// their favorites, what they sent to Monbooru and what they gave a thumbs
+/// up. Each refresh picks a few of those tags anew, plus one the feed
+/// discovers among their results. The user can ask for more, less or none
+/// of a tag and hide posts.
 @RoutePage()
 class ForYouPage extends HookConsumerWidget {
   const ForYouPage({super.key, required this.session});
@@ -89,6 +107,14 @@ class ForYouPage extends HookConsumerWidget {
     final random = useMemoized(Random.new);
     final feedback = ref.watch(forYouFeedbackStoreProvider);
     useListenable(feedback.changes);
+    final settingsRepo = ref.watch(settingsRepoProvider);
+    final order = useState(
+      ForYouOrder.values.asNameMap()[settingsRepo.get(
+            Setting.forYouOrder,
+            or: ForYouOrder.mixed.name,
+          )] ??
+          ForYouOrder.mixed,
+    );
 
     Set<String> blockedTags(Server server) => ref
         .read(tagsBlockerStateProvider)
@@ -102,6 +128,7 @@ class ForYouPage extends HookConsumerWidget {
       return [
         ...ref.read(favoritePostStateProvider),
         for (final entry in history) entry.post,
+        ...feedback.likedPosts(),
       ];
     }
 
@@ -119,6 +146,8 @@ class ForYouPage extends HookConsumerWidget {
           limit: settings.postLimit,
           searchRating: settings.searchRating,
           language: settings.searchLanguages[q.server.id] ?? '',
+          random: q.random,
+          seed: q.seed,
         ),
         n,
       )).toList();
@@ -138,6 +167,22 @@ class ForYouPage extends HookConsumerWidget {
         return const [];
       }
     }
+
+    _Query query(
+      String tag,
+      Server server, {
+      bool discovered = false,
+      bool randomOrder = false,
+    }) => _Query(
+      tag,
+      server,
+      // newest first: start on one of the first pages, so a refresh doesn't
+      // show the same posts; at random, every page is another draw
+      discovered || randomOrder ? 0 : random.nextInt(_startPages),
+      discovered: discovered,
+      random: randomOrder,
+      seed: randomOrder ? 1 + random.nextInt(0x7ffffffe) : 0,
+    );
 
     Future<void> load({bool fresh = false}) async {
       if (loading.value && !fresh) return;
@@ -173,18 +218,22 @@ class ForYouPage extends HookConsumerWidget {
             interests,
             count: all ? 6 : 4,
             avoid: lastPicked.value,
-            always: taste.more,
             random: random,
           );
           lastPicked.value = tags.toSet();
           posts.value = const [];
+          // mixed: every other tag at random (the tags come in random order)
           queries.value = [
-            for (final tag in tags)
+            for (final (i, tag) in tags.indexed)
               if (all ? boorus.isNotEmpty : server != Server.empty)
-                _Query(
+                query(
                   tag,
                   all ? boorus[random.nextInt(boorus.length)] : server,
-                  random.nextInt(_startPages),
+                  randomOrder: switch (order.value) {
+                    ForYouOrder.newest => false,
+                    ForYouOrder.random => true,
+                    ForYouOrder.mixed => i.isOdd,
+                  },
                 ),
           ];
         }
@@ -204,6 +253,7 @@ class ForYouPage extends HookConsumerWidget {
             exclude: {
               ...blockedTags(server),
               ...taste.less,
+              ...taste.never,
               ...taste.more,
               for (final q in queries.value) q.tag,
             },
@@ -228,9 +278,16 @@ class ForYouPage extends HookConsumerWidget {
                 : boorus[random.nextInt(boorus.length)];
           }
 
+          // newest first, so it shows what's going on with it now, unless
+          // only random was asked for
           final discovered = [
             for (final tag in tags)
-              _Query(tag, serverOf(tag), 0, discovered: true),
+              query(
+                tag,
+                serverOf(tag),
+                discovered: true,
+                randomOrder: order.value == ForYouOrder.random,
+              ),
           ];
           if (discovered.isNotEmpty) {
             queries.value = [...queries.value, ...discovered];
@@ -274,8 +331,18 @@ class ForYouPage extends HookConsumerWidget {
     }, [server.id, chosen]);
 
     final t = context.t.forYou;
+    // Posts marked as not interesting or with a "never" tag are kept, so
+    // taking that back shows them again.
+    final hidden = feedback.hiddenKeys;
+    final never = feedback.tagsWith(ForYouTagChoice.never).toSet();
+    final visible = [
+      for (final post in posts.value)
+        if (!hidden.contains(post.viewId) &&
+            (never.isEmpty || !post.allTags.any(never.contains)))
+          post,
+    ];
     final Widget body;
-    if (posts.value.isEmpty) {
+    if (visible.isEmpty) {
       body = loading.value
           ? const Center(child: CircularProgressIndicator())
           : Center(
@@ -285,7 +352,7 @@ class ForYouPage extends HookConsumerWidget {
                 children: Text(
                   noInterests.value
                       ? t.noInterests
-                      : error.value
+                      : error.value || posts.value.isNotEmpty
                       ? t.nothingFound
                       : '',
                 ),
@@ -293,19 +360,12 @@ class ForYouPage extends HookConsumerWidget {
             );
     } else {
       body = PostSelectionScope(
-        posts: () => posts.value,
+        posts: () => visible,
         actions: [
           PostSelectionAction(
             icon: Icons.thumb_down_outlined,
             tooltip: t.notInterested,
-            onPressed: (context, selected) async {
-              await feedback.hide(selected);
-              final keys = {for (final post in selected) post.viewId};
-              posts.value = [
-                for (final post in posts.value)
-                  if (!keys.contains(post.viewId)) post,
-              ];
-            },
+            onPressed: (context, selected) => feedback.hide(selected),
           ),
         ],
         child: RefreshIndicator(
@@ -316,7 +376,7 @@ class ForYouPage extends HookConsumerWidget {
               SliverSafeArea(
                 sliver: SliverPadding(
                   padding: const EdgeInsets.all(10),
-                  sliver: Timeline(posts: posts.value),
+                  sliver: Timeline(posts: visible),
                 ),
               ),
               if (loading.value)
@@ -335,6 +395,7 @@ class ForYouPage extends HookConsumerWidget {
     return ProviderScope(
       overrides: [
         searchSessionProvider.overrideWith((ref) => session),
+        forYouRatingProvider.overrideWithValue(true),
         timelineControllerProvider.overrideWith(
           (ref) => TimelineController(
             scrollController: scrollController,
@@ -367,6 +428,32 @@ class ForYouPage extends HookConsumerWidget {
                     value: it.id,
                     checked: !all && it.id == server.id,
                     child: Text(it.name),
+                  ),
+              ],
+            ),
+            PopupMenuButton<ForYouOrder>(
+              tooltip: t.order,
+              icon: Icon(switch (order.value) {
+                ForYouOrder.newest => Icons.schedule,
+                ForYouOrder.random => Icons.shuffle,
+                ForYouOrder.mixed => Icons.shuffle_on_outlined,
+              }),
+              onSelected: (value) {
+                if (value == order.value) return;
+                order.value = value;
+                settingsRepo.put(Setting.forYouOrder, value.name);
+                load(fresh: true);
+              },
+              itemBuilder: (context) => [
+                for (final (value, label) in [
+                  (ForYouOrder.newest, t.orderNewest),
+                  (ForYouOrder.random, t.orderRandom),
+                  (ForYouOrder.mixed, t.orderMixed),
+                ])
+                  CheckedPopupMenuItem(
+                    value: value,
+                    checked: value == order.value,
+                    child: Text(label),
                   ),
               ],
             ),
@@ -403,9 +490,9 @@ class ForYouPage extends HookConsumerWidget {
                                 context,
                                 query: q,
                                 onSearch: () => search(q),
-                                onLess: () {
-                                  // its posts stay; the tag isn't searched
-                                  // any further
+                                onNever: () {
+                                  // not searched any further; its posts
+                                  // are left out above
                                   q.done = true;
                                   queries.value = [
                                     for (final it in queries.value)
@@ -426,8 +513,9 @@ class ForYouPage extends HookConsumerWidget {
   }
 }
 
-/// A tag of the feed above it: tap to search for it, the button for more or
-/// less of it. Discovered tags and tags the user wants more of are marked.
+/// A tag of the feed above it: tap to search for it, the button for more,
+/// less or none of it. Discovered tags and tags the user wants more or
+/// less of are marked.
 class _TagChip extends StatelessWidget {
   const _TagChip({
     required this.query,
@@ -449,11 +537,12 @@ class _TagChip extends StatelessWidget {
     final label = showServer
         ? '${query.tag} · ${query.server.name}'
         : query.tag;
-    final Widget? avatar = choice == ForYouTagChoice.more
-        ? const Icon(Icons.thumb_up_alt_outlined)
-        : query.discovered
-        ? const Icon(Icons.explore_outlined)
-        : null;
+    final Widget? avatar = switch (choice) {
+      ForYouTagChoice.more => const Icon(Icons.thumb_up_alt_outlined),
+      ForYouTagChoice.less => const Icon(Icons.trending_down),
+      _ when query.discovered => const Icon(Icons.explore_outlined),
+      _ => null,
+    };
     final chip = InputChip(
       avatar: avatar,
       label: Text(label),
@@ -468,28 +557,28 @@ class _TagChip extends StatelessWidget {
   }
 }
 
-/// Search, more of or less of one tag of the feed.
+/// Search, more, less or none of one tag of the feed.
 class _TagSheet extends ConsumerWidget {
   const _TagSheet({
     required this.query,
     required this.onSearch,
-    required this.onLess,
+    required this.onNever,
   });
 
   final _Query query;
   final VoidCallback onSearch;
-  final VoidCallback onLess;
+  final VoidCallback onNever;
 
   static Future<void> show(
     BuildContext context, {
     required _Query query,
     required VoidCallback onSearch,
-    required VoidCallback onLess,
+    required VoidCallback onNever,
   }) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     builder: (context) =>
-        _TagSheet(query: query, onSearch: onSearch, onLess: onLess),
+        _TagSheet(query: query, onSearch: onSearch, onNever: onNever),
   );
 
   @override
@@ -501,8 +590,17 @@ class _TagSheet extends ConsumerWidget {
     Future<void> choose(ForYouTagChoice? value) async {
       Navigator.of(context).pop();
       await feedback.setTag(query.tag, value);
-      if (value == ForYouTagChoice.less) onLess();
+      if (value == ForYouTagChoice.never) onNever();
     }
+
+    Widget option(ForYouTagChoice value, IconData icon, String title) =>
+        ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          trailing: choice == value ? const Icon(Icons.check) : null,
+          // the chosen one again: back to normal
+          onTap: () => choose(choice == value ? null : value),
+        );
 
     return SafeArea(
       child: Column(
@@ -524,27 +622,9 @@ class _TagSheet extends ConsumerWidget {
               onSearch();
             },
           ),
-          ListTile(
-            leading: const Icon(Icons.thumb_up_alt_outlined),
-            title: Text(t.more),
-            trailing: choice == ForYouTagChoice.more
-                ? const Icon(Icons.check)
-                : null,
-            onTap: () => choose(
-              choice == ForYouTagChoice.more ? null : ForYouTagChoice.more,
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.thumb_down_alt_outlined),
-            title: Text(t.less),
-            onTap: () => choose(ForYouTagChoice.less),
-          ),
-          if (choice != null)
-            ListTile(
-              leading: const Icon(Icons.undo),
-              title: Text(t.forget),
-              onTap: () => choose(null),
-            ),
+          option(ForYouTagChoice.more, Icons.thumb_up_alt_outlined, t.more),
+          option(ForYouTagChoice.less, Icons.trending_down, t.less),
+          option(ForYouTagChoice.never, Icons.block, t.never),
         ],
       ),
     );
@@ -567,9 +647,15 @@ class _FeedbackSheet extends HookConsumerWidget {
     final t = context.t.forYou;
     final feedback = ref.watch(forYouFeedbackStoreProvider);
     useListenable(feedback.changes);
-    final more = feedback.tagsWith(ForYouTagChoice.more);
-    final less = feedback.tagsWith(ForYouTagChoice.less);
+    final sections = [
+      (t.feedbackMore, feedback.tagsWith(ForYouTagChoice.more)),
+      (t.feedbackLess, feedback.tagsWith(ForYouTagChoice.less)),
+      (t.feedbackNever, feedback.tagsWith(ForYouTagChoice.never)),
+    ];
+    final liked = feedback.likedCount;
     final hidden = feedback.hiddenCount;
+    final empty =
+        sections.every((it) => it.$2.isEmpty) && liked == 0 && hidden == 0;
 
     Widget section(String title, List<String> tags) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -608,13 +694,22 @@ class _FeedbackSheet extends HookConsumerWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
-            if (more.isEmpty && less.isEmpty && hidden == 0)
+            if (empty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: Text(t.feedbackEmpty),
               ),
-            if (more.isNotEmpty) section(t.feedbackMore, more),
-            if (less.isNotEmpty) section(t.feedbackLess, less),
+            for (final (title, tags) in sections)
+              if (tags.isNotEmpty) section(title, tags),
+            if (liked > 0)
+              ListTile(
+                leading: const Icon(Icons.thumb_up_alt_outlined),
+                title: Text(t.feedbackLiked(n: liked)),
+                trailing: TextButton(
+                  onPressed: feedback.clearLiked,
+                  child: Text(t.forgetAll),
+                ),
+              ),
             if (hidden > 0)
               ListTile(
                 leading: const Icon(Icons.thumb_down_outlined),

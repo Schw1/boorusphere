@@ -13,6 +13,7 @@ import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/stores.dart';
 import 'package:boorusphere/presentation/provider/tags_blocker_state.dart';
 import 'package:boorusphere/presentation/screens/for_you/for_you_page.dart';
+import 'package:boorusphere/presentation/screens/for_you/for_you_rating.dart';
 import 'package:boorusphere/presentation/screens/home/search_session.dart';
 import 'package:boorusphere/presentation/screens/monbooru/monbooru_history_page.dart';
 import 'package:boorusphere/presentation/screens/reading/continue_reading_page.dart';
@@ -158,7 +159,9 @@ void main() {
       // set up front: writes to Hive don't finish inside a widget test
       await feedback.setTag('cat_ears', ForYouTagChoice.more);
       await feedback.setTag('glasses', ForYouTagChoice.less);
+      await feedback.setTag('scarf', ForYouTagChoice.never);
       await feedback.hide(const [Post(id: 1, serverId: 'Danbooru')]);
+      await feedback.like(const Post(id: 2, serverId: 'Danbooru'));
     });
 
     tearDownAll(Hive.close);
@@ -196,10 +199,46 @@ void main() {
       );
       expect(inSheet('More like this'), findsOneWidget);
       expect(inSheet('cat_ears'), findsOneWidget);
-      expect(inSheet('Not suggested'), findsOneWidget);
+      expect(inSheet('Less of this'), findsOneWidget);
       expect(inSheet('glasses'), findsOneWidget);
+      expect(inSheet('Never shown'), findsOneWidget);
+      expect(inSheet('scarf'), findsOneWidget);
+      expect(inSheet('1 post with a thumbs up'), findsOneWidget);
       expect(inSheet('1 post marked as not interesting'), findsOneWidget);
       expect(inSheet('Show again'), findsOneWidget);
+    });
+
+    testWidgets('the thumbs in a post show and change its rating', (
+      tester,
+    ) async {
+      const post = Post(id: 3, serverId: 'Danbooru', tags: ['hat']);
+      await pumpScreen(
+        tester,
+        const Scaffold(body: ForYouRating(post: post)),
+        overrides: [forYouFeedbackStoreProvider.overrideWithValue(feedback)],
+      );
+      expect(find.byIcon(Icons.thumb_up_alt_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.thumb_down_alt_outlined), findsOneWidget);
+
+      // Hive writes need real async
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Not interested'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+      expect(feedback.isHidden(post), isTrue);
+      expect(find.byIcon(Icons.thumb_down_alt), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byIcon(Icons.thumb_up_alt_outlined));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+      // a thumbs up takes the thumbs down back
+      expect(feedback.isLiked(post), isTrue);
+      expect(feedback.isHidden(post), isFalse);
+      expect(find.byIcon(Icons.thumb_up_alt), findsOneWidget);
+      expect(find.byIcon(Icons.thumb_down_alt_outlined), findsOneWidget);
     });
   });
 }

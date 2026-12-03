@@ -427,19 +427,31 @@
     "options": "Options for this tag",
     "search": "Search for it",
     "more": "More like this",
-    "less": "Don't suggest it",
+    "less": "Less of this",
     "forget": "Forget my choice",
     "discovered": "New for you: often comes up with what you like",
     "not_interested": "Not interested",
     "feedback": "Your feedback",
     "feedback_more": "More like this",
-    "feedback_less": "Not suggested",
+    "feedback_less": "Less of this",
     "feedback_hidden": {
       "one": "${n} post marked as not interesting",
       "other": "${n} posts marked as not interesting"
     },
     "show_again": "Show again",
-    "feedback_empty": "Nothing yet. Tap the button on a tag above the feed for more or less of it, or long-press posts and choose \"Not interested\"."
+    "feedback_empty": "Nothing yet. Tap the button on a tag above the feed for more, less or none of it. In a post, use the thumbs at the side, or long-press posts in the feed and choose \"Not interested\".",
+    "never": "Never show it",
+    "like": "Like: counts like a favorite, without being one",
+    "feedback_never": "Never shown",
+    "feedback_liked": {
+      "one": "${n} post with a thumbs up",
+      "other": "${n} posts with a thumbs up"
+    },
+    "forget_all": "Forget all",
+    "order": "Order",
+    "order_newest": "Newest first",
+    "order_random": "Random",
+    "order_mixed": "Mixed"
   },
   "relations": {
     "title": "Related posts",
