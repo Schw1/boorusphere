@@ -41,7 +41,6 @@ class DanbooruJsonParser extends BooruParser {
     final result = <Post>[];
     for (final post in entries.whereType<Map<String, dynamic>>()) {
       final id = pick(post, 'id').asIntOrNull() ?? -1;
-
       String originalFile = pick(post, 'file_url').asStringOrNull() ?? '';
       final sampleFile = pick(post, 'large_file_url').asStringOrNull() ?? '';
       final previewFile = pick(post, 'preview_file_url').asStringOrNull() ?? '';

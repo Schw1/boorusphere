@@ -40,7 +40,6 @@ class BooruOnRailsJsonParser extends BooruParser {
     final result = <Post>[];
     for (final post in entries.whereType<Map<String, dynamic>>()) {
       final id = pick(post, 'id').asIntOrNull() ?? -1;
-
       final originalFile = pick(post, 'view_url').asStringOrNull() ?? '';
       final sampleFile =
           pick(post, 'representations', 'large').asStringOrNull() ?? '';

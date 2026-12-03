@@ -49,7 +49,6 @@ class SzurubooruJsonParser extends BooruParser {
     final result = <Post>[];
     for (final post in entries.whereType<Map<String, dynamic>>()) {
       final id = pick(post, 'id').asIntOrNull() ?? -1;
-
       final originalFile = pick(post, 'contentUrl').asStringOrNull() ?? '';
       final previewFile = pick(post, 'thumbnailUrl').asStringOrNull() ?? '';
       final width = pick(post, 'canvasWidth').asIntOrNull() ?? -1;
@@ -58,16 +57,11 @@ class SzurubooruJsonParser extends BooruParser {
       final score = pick(post, 'score').asIntOrNull() ?? 0;
       final md5 = FileMd5.normalize(pick(post, 'checksumMD5').asStringOrNull());
 
-      final tags = pick(post, 'tags')
-          .asListOrEmpty((x) {
-            final obj = x.asMapOrEmpty()['names'];
-            if (obj is List) {
-              return obj.map((e) => BooruUtil.decodeTag(e.toString()));
-            }
-
-            return <String>[];
-          })
-          .fold(<String>{}, (x, a) => {...x, ...a});
+      final tags = {
+        for (final tag in pick(post, 'tags').asListOrEmpty((it) => it.value))
+          if (tag case {'names': final List names})
+            for (final name in names) BooruUtil.decodeTag(name.toString()),
+      };
 
       final hasFile = originalFile.isNotEmpty && previewFile.isNotEmpty;
       final hasContent = width > 0 && height > 0;

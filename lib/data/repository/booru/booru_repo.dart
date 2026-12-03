@@ -59,83 +59,66 @@ class BooruRepo implements ImageboardRepo {
       };
     }
 
-    var parser = parsers.firstWhere(
-      (x) => x.id == server.suggestionParserId,
-      orElse: NoParser.new,
-    );
-
-    final suggestionUrl = server.suggestionUrlsOf(word);
-    final res = await _request(suggestionUrl, parser);
-
-    if (parser.canParseSuggestion(res)) {
-      _log.i('getSuggestion(${server.name}): using ${parser.id}_parser');
-      return parser.parseSuggestion(server, res).toSet();
-    }
-
-    parser = parsers.firstWhere(
+    final own = _parserOf(server.suggestionParserId);
+    final res = await _request(server.suggestionUrlsOf(word), own);
+    final parser = await _resolve(
+      'getSuggestion',
+      own,
       (it) => it.canParseSuggestion(res),
-      orElse: NoParser.new,
+      (id) => server.copyWith(suggestionParserId: id),
     );
+    return parser.parseSuggestion(server, res).toSet();
+  }
 
-    if (parser.id.isNotEmpty) {
-      _log.i(
-        'getSuggestion(${server.name}): parser resolved, now using ${parser.id}_parser',
-      );
-      await serverState.edit(
-        server,
-        server.copyWith(suggestionParserId: parser.id),
-      );
+  BooruParser _parserOf(String id) =>
+      parsers.firstWhere((it) => it.id == id, orElse: NoParser.new);
+
+  /// The parser for a response: the server's [own] if it can read it,
+  /// otherwise the first that can, which then becomes the server's.
+  Future<BooruParser> _resolve(
+    String caller,
+    BooruParser own,
+    bool Function(BooruParser it) canParse,
+    Server Function(String id) remember,
+  ) async {
+    if (canParse(own)) {
+      _log.i('$caller(${server.name}): using ${own.id}_parser');
+      return own;
     }
 
-    return parser.parseSuggestion(server, res).toSet();
+    final found = parsers.firstWhere(canParse, orElse: NoParser.new);
+    if (found.id.isNotEmpty) {
+      _log.i(
+        '$caller(${server.name}): parser resolved, now using ${found.id}_parser',
+      );
+      await serverState.edit(server, remember(found.id));
+    }
+    return found;
   }
 
   @override
   Future<Set<Post>> getPage(PageOption option, int index) async {
-    var parser = parsers.firstWhere(
-      (x) => x.id == server.searchParserId,
-      orElse: NoParser.new,
-    );
-
-    if (parser is NhentaiJsonParser) {
+    final own = _parserOf(server.searchParserId);
+    if (own is NhentaiJsonParser) {
       // Tag names for the tag ids of the results (blocking, details); wait
       // a moment for the stored list, the download continues in the
       // background.
       await NhentaiTags.instance
           .ensureLoaded(client)
           .timeout(const Duration(seconds: 3), onTimeout: () {});
+      if (option.random) return _nhentaiRandomPage(own, option, index);
     }
 
-    if (option.random && parser is NhentaiJsonParser) {
-      return _nhentaiRandomPage(parser, option, index);
-    }
-
-    final searchUrl = server.searchUrlOf(
-      option,
-      page: index + parser.pageOffset,
+    final res = await _request(
+      server.searchUrlOf(option, page: index + own.pageOffset),
+      own,
     );
-    final res = await _request(searchUrl, parser);
-
-    if (parser.canParsePage(res)) {
-      _log.i('getPage(${server.name}): using ${parser.id}_parser');
-      return parser.parsePage(server, res).toSet();
-    }
-
-    parser = parsers.firstWhere(
+    final parser = await _resolve(
+      'getPage',
+      own,
       (it) => it.canParsePage(res),
-      orElse: NoParser.new,
+      (id) => server.copyWith(searchParserId: id),
     );
-
-    if (parser.id.isNotEmpty) {
-      _log.i(
-        'getPage(${server.name}): parser resolved, now using ${parser.id}_parser',
-      );
-      await serverState.edit(
-        server,
-        server.copyWith(searchParserId: parser.id),
-      );
-    }
-
     return parser.parsePage(server, res).toSet();
   }
 

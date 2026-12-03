@@ -29,7 +29,6 @@ class E621JsonParser extends BooruParser {
     final result = <Post>[];
     for (final post in entries.whereType<Map<String, dynamic>>()) {
       final id = pick(post, 'id').asIntOrNull() ?? -1;
-
       final fileMap = pick(post, 'file').asMapOrEmpty();
       final sampleMap = pick(post, 'sample').asMapOrEmpty();
       final previewMap = pick(post, 'preview').asMapOrEmpty();

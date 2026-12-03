@@ -46,7 +46,7 @@ class MonbooruJsonParser extends BooruParser {
   /// Page [n] (1-based) of an archive. The `name` gives the viewer an image
   /// extension; Monbooru serves the page in its own format.
   static String pageUrl(String api, int id, int n, String hash) {
-    final base = api.replaceFirst(RegExp(r'/+$'), '');
+    final base = api.replaceFirst(_trailingSlashes, '');
     final name = Uri.encodeQueryComponent('$hash-$n.jpg');
     return '$base/api/v1/images/$id/page/$n?name=$name';
   }
@@ -63,6 +63,7 @@ class MonbooruJsonParser extends BooruParser {
     }
   }
 
+  static final _trailingSlashes = RegExp(r'/+$');
   static final _leadingSeparators = RegExp(r'^[?&]+');
 
   static bool isMonbooru(Server server) =>

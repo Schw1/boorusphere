@@ -44,19 +44,16 @@ class UserServerRepo implements ServerRepo {
     }
   }
 
+  /// No separate API address when it is the homepage.
+  static Server _stored(Server data) =>
+      data.apiAddr == data.homepage ? data.copyWith(apiAddr: '') : data;
+
   @override
-  Future<void> add(Server data) async {
-    await box.put(
-      data.key,
-      data.apiAddr == data.homepage ? data.copyWith(apiAddr: '') : data,
-    );
-  }
+  Future<void> add(Server data) => box.put(data.key, _stored(data));
 
   @override
   Future<Server> edit(Server from, Server to) async {
-    final data = to.apiAddr == to.homepage
-        ? to.copyWith(id: from.id, apiAddr: '')
-        : to.copyWith(id: from.id);
+    final data = _stored(to.copyWith(id: from.id));
 
     await box.put(from.key, data);
     return data;
@@ -64,14 +61,12 @@ class UserServerRepo implements ServerRepo {
 
   @override
   Future<void> reset() async {
-    await box.deleteAll(box.keys);
+    await box.clear();
     await box.putAll(_defaults);
   }
 
   @override
-  Future<void> remove(Server data) async {
-    await box.delete(data.key);
-  }
+  Future<void> remove(Server data) => box.delete(data.key);
 
   @override
   Future<void> import(String src) async {
@@ -92,9 +87,7 @@ class UserServerRepo implements ServerRepo {
     }
     if (servers.isEmpty) return;
     await box.clear();
-    for (final server in servers) {
-      await add(server);
-    }
+    await box.putAll({for (final it in servers) it.key: _stored(it)});
   }
 
   /// A backup made without credentials must not wipe the API keys of a
@@ -102,13 +95,10 @@ class UserServerRepo implements ServerRepo {
   /// is the current one minus its credentials, the current one is kept.
   static Server _keepCredentials(Server server, Map<String, Server> previous) {
     final current = previous[server.id];
-    if (current == null || current.urlSuffix == server.urlSuffix) {
-      return server;
-    }
-    if (UrlSuffixCredentials.strip(current.urlSuffix) == server.urlSuffix) {
-      return server.copyWith(urlSuffix: current.urlSuffix);
-    }
-    return server;
+    return current != null &&
+            UrlSuffixCredentials.strip(current.urlSuffix) == server.urlSuffix
+        ? server.copyWith(urlSuffix: current.urlSuffix)
+        : server;
   }
 
   @override

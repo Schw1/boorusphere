@@ -121,57 +121,39 @@ class BooruScanner {
           ? res.realUri.origin
           : host;
 
-      if (type == _ScanType.post) {
-        return _ScanResult(
-          origin: origin,
-          parserId: parser.id,
-          query: parser.postUrl,
-        );
-      }
-
-      if (type == _ScanType.search) {
-        if (parser.canParsePage(res)) {
+      switch (type) {
+        case _ScanType.post:
           return _ScanResult(
             origin: origin,
             parserId: parser.id,
+            query: parser.postUrl,
+          );
+        case _ScanType.search:
+          final realParser = parser.canParsePage(res)
+              ? parser
+              : parsers.firstWhere(
+                  (x) => x.canParsePage(res),
+                  orElse: NoParser.new,
+                );
+          return _ScanResult(
+            origin: origin,
+            parserId: realParser.id,
             query: parser.searchQuery,
             authBuilderId: parser.id,
           );
-        }
-
-        final realParser = parsers.firstWhere(
-          (x) => x.canParsePage(res),
-          orElse: NoParser.new,
-        );
-        return _ScanResult(
-          origin: origin,
-          parserId: realParser.id,
-          query: parser.searchQuery,
-          authBuilderId: parser.id,
-        );
-      }
-
-      if (type == _ScanType.suggestion) {
-        if (parser.canParseSuggestion(res)) {
+        case _ScanType.suggestion:
+          final realParser = parser.canParseSuggestion(res)
+              ? parser
+              : parsers.firstWhere(
+                  (x) => x.canParseSuggestion(res),
+                  orElse: NoParser.new,
+                );
           return _ScanResult(
             origin: origin,
-            parserId: parser.id,
+            parserId: realParser.id,
             query: parser.suggestionQuery,
           );
-        }
-
-        final realParser = parsers.firstWhere(
-          (x) => x.canParseSuggestion(res),
-          orElse: NoParser.new,
-        );
-        return _ScanResult(
-          origin: origin,
-          parserId: realParser.id,
-          query: parser.suggestionQuery,
-        );
       }
-
-      return _ScanResult.empty;
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) {
         rethrow;
@@ -194,14 +176,12 @@ class BooruScanner {
       return _scan(host, parser: parser, type: type, server: server);
     });
 
-    await for (final result in Future.wait(requests).asStream()) {
-      for (final scanResult in result) {
-        if (scanResult != _ScanResult.empty) {
-          results.add(scanResult);
-        }
-
-        yield _ScanResult.empty;
+    for (final scanResult in await Future.wait(requests)) {
+      if (scanResult != _ScanResult.empty) {
+        results.add(scanResult);
       }
+
+      yield _ScanResult.empty;
     }
 
     results.sortBy((x) => x.parserId.fileExt);
@@ -232,6 +212,11 @@ class BooruScanner {
     _isScanning.value = true;
     _clearUiLog();
 
+    Server finish(Server it) => it.copyWith(
+      apiAddr: it.apiAddr == it.homepage ? '' : it.apiAddr,
+      id: it.id.isEmpty ? home.toUri().host : it.id,
+    );
+
     try {
       _uilog('🧐 Scanning search query...');
       _cancelToken = CancelToken();
@@ -251,13 +236,12 @@ class BooruScanner {
       if (data.searchParserId == NhentaiJsonParser.parserId) {
         // No tag suggestions; gallery pages sit behind Cloudflare, so don't
         // probe them, the URL scheme is fixed.
-        _isScanning.value = false;
-        return data.copyWith(
-          postUrl: NhentaiJsonParser().postUrl,
-          tagSuggestionUrl: '',
-          suggestionParserId: '',
-          apiAddr: data.apiAddr == data.homepage ? '' : data.apiAddr,
-          id: data.id.isEmpty ? home.toUri().host : data.id,
+        return finish(
+          data.copyWith(
+            postUrl: NhentaiJsonParser().postUrl,
+            tagSuggestionUrl: '',
+            suggestionParserId: '',
+          ),
         );
       }
 
@@ -282,12 +266,7 @@ class BooruScanner {
       if (data.searchParserId == MonbooruJsonParser.parserId) {
         // Monbooru's web UI redirects unauthenticated requests to its login
         // page, so probing post URLs would match anything.
-        _isScanning.value = false;
-        return data.copyWith(
-          postUrl: MonbooruJsonParser().postUrl,
-          apiAddr: data.apiAddr == data.homepage ? '' : data.apiAddr,
-          id: data.id.isEmpty ? home.toUri().host : data.id,
-        );
+        return finish(data.copyWith(postUrl: MonbooruJsonParser().postUrl));
       }
 
       _uilog('🧐 Scanning web post query...');
@@ -300,14 +279,9 @@ class BooruScanner {
         data = data.copyWith(postUrl: ev.query, homepage: ev.origin);
       }
 
+      return finish(data);
+    } finally {
       _isScanning.value = false;
-      return data.copyWith(
-        apiAddr: data.apiAddr == data.homepage ? '' : data.apiAddr,
-        id: data.id.isEmpty ? home.toUri().host : data.id,
-      );
-    } catch (e) {
-      _isScanning.value = false;
-      rethrow;
     }
   }
 
