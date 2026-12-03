@@ -115,8 +115,21 @@ class ForYouPage extends HookConsumerWidget {
   /// Result pages a search starts at (one of the first few, at random).
   static const _startPages = 4;
 
+  /// How many of the user's tags a refresh searches: more make a more
+  /// varied feed.
+  /// nhentai turns away quick series of requests, so it gets fewer.
+  static int _pickCount(Server server, {required bool all}) => all
+      ? 10
+      : NhentaiJsonParser.isNhentai(server)
+      ? 4
+      : 8;
+
   /// Discovered tags searched besides the picked ones: about one in five.
   static int _discoverCount(int picked) => (picked / 4).ceil();
+
+  /// Searches sent at once; the rest wait, so a booru isn't asked too
+  /// much at the same time.
+  static const _parallel = 5;
 
   /// Boorus for "all servers": not nhentai (other tags) and not Monbooru
   /// (what's there is already saved).
@@ -220,6 +233,12 @@ class ForYouPage extends HookConsumerWidget {
       }
     }
 
+    /// Result pages of [list], at most [_parallel] searches at a time.
+    Future<List<List<Post>>> fetchAll(List<_Query> list) async => [
+      for (var i = 0; i < list.length; i += _parallel)
+        ...await Future.wait(list.skip(i).take(_parallel).map(fetch)),
+    ];
+
     _Query query(
       String tag,
       Server server, {
@@ -275,7 +294,7 @@ class ForYouPage extends HookConsumerWidget {
           noInterests.value = interests.isEmpty;
           final tags = ForYou.pick(
             interests,
-            count: all ? 6 : 4,
+            count: _pickCount(server, all: all),
             avoid: lastPicked.value,
             random: random,
           );
@@ -301,7 +320,7 @@ class ForYouPage extends HookConsumerWidget {
           error.value = posts.value.isEmpty && !noInterests.value;
           return;
         }
-        final results = [...await Future.wait(open.map(fetch))];
+        final results = await fetchAll(open);
         if (!context.mounted) return;
         if (fresh) {
           // Something new among what the picked tags found is searched as
@@ -356,7 +375,7 @@ class ForYouPage extends HookConsumerWidget {
           ];
           if (discovered.isNotEmpty) {
             queries.value = [...queries.value, ...discovered];
-            results.addAll(await Future.wait(discovered.map(fetch)));
+            results.addAll(await fetchAll(discovered));
             if (!context.mounted) return;
           }
         }
