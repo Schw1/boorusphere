@@ -1,4 +1,5 @@
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/reading_progress.dart';
 import 'package:boorusphere/data/repository/saved_search.dart';
 import 'package:boorusphere/data/repository/server/server_pins.dart';
@@ -8,7 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// The stores of the newer features ([ReadingProgress], [SavedSearchStore],
-/// [MonbooruHistory], [ServerPins]) and the [MonbooruQueue], and what
+/// [MonbooruHistory], [ServerPins], [ForYouFeedback]) and the
+/// [MonbooruQueue], and what
 /// widgets watch of them.
 ///
 /// Like the repositories of the older features, each store is one object
@@ -29,6 +31,10 @@ final monbooruHistoryStoreProvider = Provider<MonbooruHistory>(
 
 final serverPinsStoreProvider = Provider<ServerPins>(
   (ref) => ServerPins.fromOpenBox(),
+);
+
+final forYouFeedbackStoreProvider = Provider<ForYouFeedback>(
+  (ref) => ForYouFeedback.fromOpenBoxes(),
 );
 
 extension _RebuildOn on Ref {

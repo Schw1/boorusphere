@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:boorusphere/data/repository/favorite_post/user_favorite_post_repo.dart';
+import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/reading_backup.dart';
 import 'package:boorusphere/data/repository/search_history/user_search_history.dart';
 import 'package:boorusphere/data/repository/server/server_auth_store.dart';
@@ -63,6 +64,13 @@ Future<String> writeBackupFile(
     if (option.blockedTags) ref.read(tagsBlockerRepoProvider).export(),
     if (option.favoritePost) ref.read(favoritePostRepoProvider).export(),
     if (option.setting) ref.read(settingsRepoProvider).export(),
+    if (option.setting)
+      Future.value(
+        BackupItem(
+          ForYouFeedback.backupKey,
+          ref.read(forYouFeedbackStoreProvider).export(),
+        ),
+      ),
     if (option.searchHistory) ref.read(searchHistoryRepoProvider).export(),
     if (option.monloader)
       MonbooruSender.exportBackup(withToken: option.credentials),
@@ -234,6 +242,11 @@ class DataBackupState extends _$DataBackupState {
           break;
         case ServerPins.backupKey:
           await ref.read(serverPinsStoreProvider).import(jsonDecode(content));
+          break;
+        case ForYouFeedback.backupKey:
+          await ref
+              .read(forYouFeedbackStoreProvider)
+              .import(jsonDecode(content));
           break;
         default:
           break;

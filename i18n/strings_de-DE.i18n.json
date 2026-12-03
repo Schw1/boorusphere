@@ -421,7 +421,23 @@
     "no_interests": "Favorisiere ein paar Posts oder schick welche an Monbooru: Aus ihren Tags lernt der Feed, was dir gefällt.",
     "nothing_found": "Für die gewählten Tags wurde nichts gefunden. Tippe auf Aktualisieren für andere.",
     "servers": "Server",
-    "all_servers": "Alle Server"
+    "all_servers": "Alle Server",
+    "options": "Optionen für diesen Tag",
+    "search": "Danach suchen",
+    "more": "Mehr davon",
+    "less": "Nicht mehr vorschlagen",
+    "forget": "Auswahl vergessen",
+    "discovered": "Neu für dich: kommt oft zusammen mit dem vor, was dir gefällt",
+    "not_interested": "Nicht interessiert",
+    "feedback": "Dein Feedback",
+    "feedback_more": "Mehr davon",
+    "feedback_less": "Nicht vorgeschlagen",
+    "feedback_hidden": {
+      "one": "${n} Post als nicht interessant markiert",
+      "other": "${n} Posts als nicht interessant markiert"
+    },
+    "show_again": "Wieder zeigen",
+    "feedback_empty": "Noch nichts. Tippe auf den Knopf an einem Tag über dem Feed, um mehr oder weniger davon zu sehen, oder drücke lange auf Posts und wähle „Nicht interessiert“."
   },
   "relations": {
     "title": "Verwandte Posts",

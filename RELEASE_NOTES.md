@@ -2,6 +2,8 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 
 ## New
 <!-- Changes for the next release go here, one '- ' entry each. -->
+- **For you: your say:** each tag above the feed has a button for "More like this" (searched more often, even without favorites) or "Don't suggest it" (no longer searched; unlike blocking, its posts still show up). Long-press posts and choose "Not interested" to hide them; their tags then count less. The tune button lists everything you told the feed, to take it back. Kept in backups with the settings.
+- **For you: something new:** besides your tags, the feed now searches one new tag it found among their results (an artist, character or series counts double), marked with a compass. "More like this" on it adds it to your tags.
 - **Monbooru:** sending a post no longer shows a "Sent to Monbooru" banner, nor one when it was added, so paging on to the next pictures isn't covered by it. The cloud icon in the post shows how it went, and the Monbooru history lists every result. A banner still appears when sending fails.
 
 ## In 1.5.4-ios.19

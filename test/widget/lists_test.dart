@@ -1,11 +1,19 @@
+import 'dart:io';
+
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
+import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
+import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
 import 'package:boorusphere/presentation/provider/monbooru_history.dart';
 import 'package:boorusphere/presentation/provider/monbooru_queue.dart';
 import 'package:boorusphere/presentation/provider/monbooru_sender.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/stores.dart';
+import 'package:boorusphere/presentation/provider/tags_blocker_state.dart';
+import 'package:boorusphere/presentation/screens/for_you/for_you_page.dart';
+import 'package:boorusphere/presentation/screens/home/search_session.dart';
 import 'package:boorusphere/presentation/screens/monbooru/monbooru_history_page.dart';
 import 'package:boorusphere/presentation/screens/reading/continue_reading_page.dart';
 import 'package:flutter/material.dart';
@@ -24,6 +32,16 @@ class _Servers extends ServerState {
 }
 
 class _Box extends Mock implements Box<String> {}
+
+class _NoFavorites extends FavoritePostState {
+  @override
+  Iterable<Post> build() => const [];
+}
+
+class _NoBlockedTags extends TagsBlockerState {
+  @override
+  Map<int, BooruTag> build() => const {};
+}
 
 void main() {
   group('Continue reading', () {
@@ -127,6 +145,61 @@ void main() {
       expect(find.byIcon(Icons.hourglass_top), findsOneWidget);
       expect(find.textContaining('Waiting for monloader'), findsOneWidget);
       expect(find.textContaining('Danbooru ·'), findsNWidgets(3));
+    });
+  });
+
+  group('For you', () {
+    late ForYouFeedback feedback;
+
+    setUpAll(() async {
+      Hive.init(Directory.systemTemp.createTempSync('for_you_page').path);
+      await ForYouFeedback.openBoxes();
+      feedback = ForYouFeedback.fromOpenBoxes();
+      // set up front: writes to Hive don't finish inside a widget test
+      await feedback.setTag('cat_ears', ForYouTagChoice.more);
+      await feedback.setTag('glasses', ForYouTagChoice.less);
+      await feedback.hide(const [Post(id: 1, serverId: 'Danbooru')]);
+    });
+
+    tearDownAll(Hive.close);
+
+    testWidgets('the feedback sheet lists what the user told the feed', (
+      tester,
+    ) async {
+      final history = _Box();
+      when(() => history.values).thenReturn(const []);
+      await pumpScreen(
+        tester,
+        const ForYouPage(session: SearchSession(serverId: 'Danbooru')),
+        overrides: [
+          serverStateProvider.overrideWith(_Servers.new),
+          envRepoProvider.overrideWithValue(FakeEnvRepo()),
+          settingsRepoProvider.overrideWithValue(FakeSettingsRepo()),
+          favoritePostStateProvider.overrideWith(_NoFavorites.new),
+          tagsBlockerStateProvider.overrideWith(_NoBlockedTags.new),
+          monbooruHistoryStoreProvider.overrideWithValue(
+            MonbooruHistory(history),
+          ),
+          forYouFeedbackStoreProvider.overrideWithValue(feedback),
+        ],
+      );
+      await tester.pump();
+
+      // without favorites, a tag the user wants more of still makes a feed
+      expect(find.text('cat_ears'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Your feedback'));
+      await tester.pumpAndSettle();
+      Finder inSheet(String text) => find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text(text),
+      );
+      expect(inSheet('More like this'), findsOneWidget);
+      expect(inSheet('cat_ears'), findsOneWidget);
+      expect(inSheet('Not suggested'), findsOneWidget);
+      expect(inSheet('glasses'), findsOneWidget);
+      expect(inSheet('1 post marked as not interesting'), findsOneWidget);
+      expect(inSheet('Show again'), findsOneWidget);
     });
   });
 }

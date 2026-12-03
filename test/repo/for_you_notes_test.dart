@@ -87,6 +87,90 @@ void main() {
       final mixed = ForYou.mix([a, b], seen: {'3-Danbooru'});
       expect(mixed.map((it) => it.id), [1, 2, 4]);
     });
+
+    group('taste', () {
+      final posts = [
+        for (var i = 0; i < 5; i++)
+          _post(i, [
+            'cat_ears',
+            if (i < 3) 'glasses',
+            if (i < 2) 'hat',
+            if (i < 2) 'scarf',
+          ]),
+      ];
+
+      test('not interested posts count against their tags', () {
+        final interests = ForYou.interests(
+          posts,
+          taste: const ForYouTaste(disliked: {'cat_ears': 2, 'hat': 1}),
+        );
+        // hat drops below the minimum
+        expect(interests, [('cat_ears', 3), ('glasses', 3), ('scarf', 2)]);
+      });
+
+      test('less leaves a tag out, more counts it more', () {
+        final interests = ForYou.interests(
+          posts,
+          blocked: {'blocked'},
+          taste: const ForYouTaste(
+            less: {'glasses'},
+            more: {'hat', 'discovered', 'blocked'},
+          ),
+        );
+        expect(interests, [
+          ('discovered', ForYou.minCount * ForYou.moreFactor),
+          ('hat', 2 * ForYou.moreFactor),
+          ('cat_ears', 5),
+          ('scarf', 2),
+        ]);
+      });
+
+      test('pick: more tags can come up below the top', () {
+        final many = [for (var i = 0; i < 40; i++) ('t$i', 40 - i)];
+        final picked = <String>{};
+        for (var seed = 0; seed < 50; seed++) {
+          picked.addAll(
+            ForYou.pick(
+              many,
+              count: 4,
+              top: 10,
+              always: {'t35'},
+              random: Random(seed),
+            ),
+          );
+        }
+        expect(picked, contains('t35'));
+        expect(picked, isNot(contains('t34')));
+      });
+    });
+
+    test('discover: new tags of the feed, named ones first', () {
+      Post named(int id, List<String> tags, {List<String> artist = const []}) =>
+          Post(id: id, serverId: 'Danbooru', tags: tags, tagsArtist: artist);
+      final results = [
+        // an older copy of post 0: the later one counts
+        named(0, ['umbrella']),
+        for (var i = 0; i < 10; i++)
+          named(
+            i,
+            [
+              'cat_ears',
+              'everywhere',
+              if (i < 3) 'some_artist',
+              if (i < 4) 'umbrella',
+              if (i < 2) 'too_rare',
+              if (i < 3) 'blocked',
+            ],
+            artist: [if (i < 3) 'Some_Artist'],
+          ),
+      ];
+      expect(
+        ForYou.discover(results, known: {'cat_ears'}, exclude: {'blocked'}),
+        // everywhere: in more than 40 % of the posts, too general
+        [('some_artist', 6), ('umbrella', 4)],
+      );
+      expect(ForYou.discover(const []), isEmpty);
+    });
   });
 
   group('PostNotes', () {

@@ -423,7 +423,23 @@
     "no_interests": "Favorite a few posts or send some to Monbooru: the feed learns from their tags what you like.",
     "nothing_found": "Nothing found for the picked tags. Pull down or tap refresh for other ones.",
     "servers": "Servers",
-    "all_servers": "All servers"
+    "all_servers": "All servers",
+    "options": "Options for this tag",
+    "search": "Search for it",
+    "more": "More like this",
+    "less": "Don't suggest it",
+    "forget": "Forget my choice",
+    "discovered": "New for you: often comes up with what you like",
+    "not_interested": "Not interested",
+    "feedback": "Your feedback",
+    "feedback_more": "More like this",
+    "feedback_less": "Not suggested",
+    "feedback_hidden": {
+      "one": "${n} post marked as not interesting",
+      "other": "${n} posts marked as not interesting"
+    },
+    "show_again": "Show again",
+    "feedback_empty": "Nothing yet. Tap the button on a tag above the feed for more or less of it, or long-press posts and choose \"Not interested\"."
   },
   "relations": {
     "title": "Related posts",
