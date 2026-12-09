@@ -2,6 +2,7 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 
 ## New
 <!-- Changes for the next release go here, one '- ' entry each. -->
+- **Fix:** scrolling quickly through some boorus (e.g. rule34.xxx) sometimes stopped with "HTTP 403" and needed a tap on Retry. The app now asks again by itself a few times, with short pauses, before it shows the error.
 
 ## In 1.5.4-ios.20
 - **For you: your say:** each tag above the feed has a button for "More like this" (comes up as often as your most common tags, even without favorites), "Less of this" (rarely searched) or "Never show it" (no longer searched, and its posts are left out of the feed; the tag blocker is not touched). In a post opened from the feed, thumbs at the side: up counts like a favorite without being one, down hides the post and its tags count less. Long-pressed posts can be marked "Not interested" too. The tune button lists everything you told the feed, to take it back. Kept in backups with the settings.
