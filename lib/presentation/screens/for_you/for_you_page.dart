@@ -13,6 +13,7 @@ import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/data/repository/setting/entity/setting.dart';
 import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
+import 'package:boorusphere/domain/repository/settings_repo.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
@@ -50,9 +51,20 @@ class _Query {
     this.discovered = false,
     this.random = false,
     this.seed = 0,
+    this.companion,
   });
 
   final String tag;
+
+  /// A second tag searched together with [tag]; dropped if that finds
+  /// nothing.
+  String? companion;
+
+  /// What is searched for.
+  String get text => companion == null ? tag : '$tag $companion';
+
+  List<String> get tags => [tag, ?companion];
+
   final Server server;
   final bool discovered;
   final bool random;
@@ -124,8 +136,25 @@ class ForYouPage extends HookConsumerWidget {
       ? 4
       : 8;
 
-  /// Discovered tags searched besides the picked ones: about one in five.
-  static int _discoverCount(int picked) => (picked / 4).ceil();
+  /// Discovered tags searched besides the picked ones, so they are [share]
+  /// of the searches.
+  static int _discoverCount(int picked, double share) =>
+      share <= 0 ? 0 : max(1, (picked * share / (1 - share)).round());
+
+  /// Searches of a refresh that ask for two tags that go together.
+  static const _pairs = 2;
+
+  /// Percent of new posts, unless chosen otherwise, and at most.
+  static const _defaultNewShare = 20;
+  static const _maxNewShare = 50;
+
+  static int _newShare(SettingsRepo repo) =>
+      repo.get(Setting.forYouNewShare, or: _defaultNewShare);
+
+  /// Whether [server] takes two tags separated by a space.
+  static bool _takesPairs(Server server) =>
+      !NhentaiJsonParser.isNhentai(server) &&
+      !server.searchUrl.contains('api/v1/json/search');
 
   /// With fewer unseen posts in a load, seen ones are shown again.
   static const _minUnseen = 20;
@@ -168,6 +197,10 @@ class ForYouPage extends HookConsumerWidget {
     final weights = useRef<Map<String, double>>(const {});
     final seen = ref.watch(forYouSeenStoreProvider);
     useEffect(() => seen.flush, [seen]);
+    final sources = ref.watch(forYouSourcesStoreProvider);
+    useEffect(() => sources.flush, [sources]);
+    // the tags each post of the feed was found with
+    final origin = useRef<Map<String, List<String>>>({});
     final feedback = ref.watch(forYouFeedbackStoreProvider);
     useListenable(feedback.changes);
     final settingsRepo = ref.watch(settingsRepoProvider);
@@ -214,7 +247,7 @@ class ForYouPage extends HookConsumerWidget {
       final repo = ref.read(imageboardRepoProvider(q.server));
       Future<List<Post>> page(int n) async => (await repo.getPage(
         PageOption(
-          query: q.tag,
+          query: q.text,
           limit: settings.postLimit,
           searchRating: settings.searchRating,
           language: settings.searchLanguages[q.server.id] ?? '',
@@ -223,12 +256,29 @@ class ForYouPage extends HookConsumerWidget {
         ),
         n,
       )).toList();
-      try {
+      // fewer pages than the random start: from the first one
+      Future<List<Post>> search() async {
         var result = await page(q.page);
-        // fewer pages than the random start: from the first one
         if (result.isEmpty && q.page > 0) {
           q.page = 0;
           result = await page(0);
+        }
+        return result;
+      }
+
+      try {
+        List<Post> result;
+        try {
+          result = await search();
+        } catch (_) {
+          // the booru may not take two tags
+          if (q.companion == null) rethrow;
+          result = const [];
+        }
+        // nothing with both: the first tag alone, from now on
+        if (result.isEmpty && q.companion != null && posts.value.isEmpty) {
+          q.companion = null;
+          result = await search();
         }
         q.page++;
         if (result.isEmpty) q.done = true;
@@ -251,9 +301,11 @@ class ForYouPage extends HookConsumerWidget {
       Server server, {
       bool discovered = false,
       bool randomOrder = false,
+      String? companion,
     }) => _Query(
       tag,
       server,
+      companion: companion,
       // newest first: start on one of the first pages, so a refresh doesn't
       // show the same posts; at random, every page is another draw
       discovered || randomOrder ? 0 : random.nextInt(_startPages),
@@ -272,7 +324,7 @@ class ForYouPage extends HookConsumerWidget {
       var known = const <String>{};
       try {
         if (fresh) {
-          final sources = await source();
+          final basisNow = await source();
           if (!context.mounted) return;
           final bool Function(Post) counts;
           if (all) {
@@ -283,13 +335,13 @@ class ForYouPage extends HookConsumerWidget {
             // the Monbooru library goes with every booru
             bool same(Post it) =>
                 it.serverId == server.id || isMonbooruPost(it);
-            counts = sources.all.where(same).length >= _minSameServer
+            counts = basisNow.all.where(same).length >= _minSameServer
                 ? same
                 : (it) => !isNhentaiPost(it);
           }
-          basis.value = sources.where(counts);
+          basis.value = basisNow.where(counts);
           owned.value = {
-            for (final post in [...sources.sent, ...sources.library])
+            for (final post in [...basisNow.sent, ...basisNow.library])
               if (post.fileMd5.isNotEmpty) post.fileMd5,
           };
           final liked = basis.value.all;
@@ -298,6 +350,15 @@ class ForYouPage extends HookConsumerWidget {
             liked,
             blocked: blockedTags(server),
             taste: taste,
+            // what the user liked of what the feed showed
+            hits: sources.hits({
+              for (final post in [
+                ...basisNow.favorites,
+                ...basisNow.sent,
+                ...basisNow.liked,
+              ])
+                post.viewId,
+            }),
           );
           noInterests.value = interests.isEmpty;
           weights.value = {for (final (tag, weight) in interests) tag: weight};
@@ -309,20 +370,41 @@ class ForYouPage extends HookConsumerWidget {
           );
           lastPicked.value = tags.toSet();
           posts.value = const [];
+          origin.value = {};
+          Server serverFor() =>
+              all ? boorus[random.nextInt(boorus.length)] : server;
+          var pairs = 0;
           // mixed: every other tag at random (the tags come in random order)
-          queries.value = [
-            for (final (i, tag) in tags.indexed)
-              if (all ? boorus.isNotEmpty : server != Server.empty)
-                query(
-                  tag,
-                  all ? boorus[random.nextInt(boorus.length)] : server,
-                  randomOrder: switch (order.value) {
-                    ForYouOrder.newest => false,
-                    ForYouOrder.random => true,
-                    ForYouOrder.mixed => i.isOdd,
-                  },
-                ),
-          ];
+          final picked = <_Query>[];
+          for (final (i, tag) in tags.indexed) {
+            if (all ? boorus.isEmpty : server == Server.empty) break;
+            final target = serverFor();
+            final companion = pairs < _pairs && _takesPairs(target)
+                ? ForYou.companionOf(
+                    tag,
+                    liked,
+                    weights: weights.value,
+                    less: taste.less,
+                  )
+                : null;
+            if (companion != null) pairs++;
+            picked.add(
+              query(
+                tag,
+                target,
+                companion: companion,
+                // two tags and a random order are too much for some boorus
+                randomOrder:
+                    companion == null &&
+                    switch (order.value) {
+                      ForYouOrder.newest => false,
+                      ForYouOrder.random => true,
+                      ForYouOrder.mixed => i.isOdd,
+                    },
+              ),
+            );
+          }
+          queries.value = picked;
         }
         final open = queries.value.where((it) => !it.done).toList();
         if (open.isEmpty) {
@@ -350,13 +432,17 @@ class ForYouPage extends HookConsumerWidget {
                 taste: taste,
               ))
                 tag,
-              for (final q in queries.value) q.tag,
+              for (final q in queries.value) ...q.tags,
             },
+          );
+          final count = _discoverCount(
+            queries.value.length,
+            _newShare(settingsRepo) / 100,
           );
           final tags = ForYou.pick(
             found,
-            count: _discoverCount(queries.value.length),
-            top: 10,
+            count: count,
+            top: max(10, count * 2),
             avoid: lastDiscovered.value,
             random: random,
           );
@@ -403,6 +489,9 @@ class ForYouPage extends HookConsumerWidget {
         final familiar = <List<Post>>[];
         final fresher = <List<Post>>[];
         for (final (i, page) in results.indexed) {
+          for (final post in page) {
+            origin.value.putIfAbsent(post.viewId, () => searched[i].tags);
+          }
           (searched[i].discovered ? fresher : familiar).add([
             for (final post in page)
               if (!isOwned(post) && !excluded.contains(post.viewId)) post,
@@ -431,7 +520,11 @@ class ForYouPage extends HookConsumerWidget {
           fresher,
           without: {...old, for (final post in newFamiliar) post.viewId},
         );
-        var next = ForYou.interleave(newFamiliar, newFresh);
+        var next = ForYou.interleave(
+          newFamiliar,
+          newFresh,
+          share: _newShare(settingsRepo) / 100,
+        );
         if (next.length < _minUnseen && old.isNotEmpty) {
           next = [
             ...next,
@@ -450,7 +543,7 @@ class ForYouPage extends HookConsumerWidget {
 
     void search(_Query q) => context.router.push(
       HomeRoute(
-        session: SearchSession(serverId: q.server.id, query: q.tag),
+        session: SearchSession(serverId: q.server.id, query: q.text),
       ),
     );
 
@@ -509,7 +602,13 @@ class ForYouPage extends HookConsumerWidget {
                   padding: const EdgeInsets.all(10),
                   sliver: Timeline(
                     posts: visible,
-                    onShown: (post) => seen.mark(post.viewId),
+                    onShown: (post) {
+                      seen.mark(post.viewId);
+                      sources.record(
+                        post.viewId,
+                        origin.value[post.viewId] ?? const [],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -590,11 +689,17 @@ class ForYouPage extends HookConsumerWidget {
             IconButton(
               tooltip: t.feedback,
               icon: const Icon(Icons.tune),
-              onPressed: () => _FeedbackSheet.show(
-                context,
-                basis: basis.value,
-                blocked: blockedTags(server),
-              ),
+              onPressed: () async {
+                final before = _newShare(settingsRepo);
+                await _FeedbackSheet.show(
+                  context,
+                  basis: basis.value,
+                  blocked: blockedTags(server),
+                );
+                if (context.mounted && _newShare(settingsRepo) != before) {
+                  await loadRef.value(fresh: true);
+                }
+              },
             ),
             IconButton(
               tooltip: t.refresh,

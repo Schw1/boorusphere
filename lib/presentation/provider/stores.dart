@@ -1,6 +1,7 @@
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/for_you_seen.dart';
+import 'package:boorusphere/data/repository/for_you_sources.dart';
 import 'package:boorusphere/data/repository/reading_progress.dart';
 import 'package:boorusphere/data/repository/saved_search.dart';
 import 'package:boorusphere/data/repository/server/server_pins.dart';
@@ -39,6 +40,10 @@ final forYouFeedbackStoreProvider = Provider<ForYouFeedback>(
 
 final forYouSeenStoreProvider = Provider<ForYouSeen>(
   (ref) => ForYouSeen.fromOpenBox(),
+);
+
+final forYouSourcesStoreProvider = Provider<ForYouSources>(
+  (ref) => ForYouSources.fromOpenBox(),
 );
 
 extension _RebuildOn on Ref {

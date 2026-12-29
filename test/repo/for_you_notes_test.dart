@@ -13,6 +13,37 @@ Post _post(int id, List<String> tags, {String server = 'Danbooru'}) =>
 
 void main() {
   group('ForYou', () {
+    test('companion: the tag that goes best with another', () {
+      final posts = [
+        for (var i = 0; i < 4; i++) _post(i, ['miku', 'twintails', 'smile']),
+        for (var i = 4; i < 12; i++) _post(i, ['smile']),
+      ];
+      const weights = {'miku': 1.0, 'twintails': 1.0, 'smile': 1.0};
+      expect(ForYou.companionOf('miku', posts, weights: weights), 'twintails');
+      expect(
+        ForYou.companionOf(
+          'miku',
+          posts,
+          weights: weights,
+          less: {'twintails', 'smile'},
+        ),
+        isNull,
+      );
+      expect(
+        ForYou.companionOf('miku', posts.take(2), weights: weights),
+        isNull,
+      );
+    });
+
+    test('interests: tags that found liked posts weigh more', () {
+      final posts = [
+        _post(1, ['a', 'b']),
+        _post(2, ['a', 'b']),
+      ];
+      expect(ForYou.interests(posts, hits: {'b': 1}).first.$1, 'b');
+      expect(ForYou.interests(posts, hits: {'b': 50}).first.$2, 4);
+    });
+
     test('score: several matches beat one, "less" lowers it', () {
       const weights = {'a': 9.0, 'b': 4.0, 'c': 4.0};
       double of(List<String> tags, {Set<String> less = const {}}) =>

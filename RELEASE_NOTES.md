@@ -2,6 +2,10 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 
 ## New
 <!-- Changes for the next release go here, one '- ' entry each. -->
+- **For you: tag pairs:** up to two searches ask for two tags that often come together in what you like; if that finds nothing, the first tag is searched alone.
+- **For you: learns what worked:** tags whose posts in the feed you liked, favorited or sent to Monbooru come up more often.
+- **For you: familiar or new:** a slider under Your feedback sets the share of posts from newly discovered tags (0 to 50 %).
+- **For you: bigger sample:** the feed learns from 600 posts of your Monbooru library instead of 300.
 - **For you: better picks:** the found posts are now ranked by how well all their tags fit what you like, without one tag taking over. Posts the feed already showed don't come back after a refresh (unless there is hardly anything else), and at least every fifth post is from a newly discovered tag while there are any.
 
 ## In 1.5.4-ios.20

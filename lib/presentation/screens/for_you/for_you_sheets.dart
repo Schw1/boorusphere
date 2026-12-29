@@ -21,9 +21,8 @@ class _TagChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.t.forYou;
-    final label = showServer
-        ? '${query.tag} · ${query.server.name}'
-        : query.tag;
+    final tags = query.tags.join(' + ');
+    final label = showServer ? '$tags · ${query.server.name}' : tags;
     final Widget? avatar = switch (choice) {
       ForYouTagChoice.more => const Icon(Icons.thumb_up_alt_outlined),
       ForYouTagChoice.less => const Icon(Icons.trending_down),
@@ -99,7 +98,11 @@ class _TagSheet extends ConsumerWidget {
               query.tag,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            subtitle: query.discovered ? Text(t.discovered) : null,
+            subtitle: switch (query.companion) {
+              _ when query.discovered => Text(t.discovered),
+              final companion? => Text(t.pairedWith(tag: companion)),
+              null => null,
+            },
           ),
           ListTile(
             leading: const Icon(Icons.search),
@@ -145,6 +148,8 @@ class _FeedbackSheet extends HookConsumerWidget {
     final t = context.t.forYou;
     final feedback = ref.watch(forYouFeedbackStoreProvider);
     useListenable(feedback.changes);
+    final settingsRepo = ref.watch(settingsRepoProvider);
+    final newShare = useState(ForYouPage._newShare(settingsRepo));
     final sections = [
       (t.feedbackMore, feedback.tagsWith(ForYouTagChoice.more)),
       (t.feedbackLess, feedback.tagsWith(ForYouTagChoice.less)),
@@ -211,6 +216,27 @@ class _FeedbackSheet extends HookConsumerWidget {
                   ].join(' · '),
                 ),
               ),
+            ListTile(
+              title: Text(t.newShare(percent: newShare.value)),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Slider(
+                    value: newShare.value.toDouble(),
+                    max: ForYouPage._maxNewShare.toDouble(),
+                    divisions: ForYouPage._maxNewShare ~/ 5,
+                    label: '${newShare.value} %',
+                    onChanged: (value) => newShare.value = value.round(),
+                    onChangeEnd: (value) =>
+                        settingsRepo.put(Setting.forYouNewShare, value.round()),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [Text(t.familiar), Text(t.unfamiliar)],
+                  ),
+                ],
+              ),
+            ),
             if (empty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

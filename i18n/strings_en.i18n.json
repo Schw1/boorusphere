@@ -418,6 +418,10 @@
     "toggle": "Translation notes"
   },
   "for_you": {
+    "paired_with": "Searched together with ${tag}; your choice applies to the first tag",
+    "new_share": "New discoveries: ${percent} %",
+    "familiar": "Familiar",
+    "unfamiliar": "New",
     "title": "For you",
     "refresh": "Other tags",
     "no_interests": "Favorite a few posts, send some to Monbooru or add your Monbooru as a server: the feed learns what you like from their tags.",

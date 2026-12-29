@@ -24,4 +24,5 @@ enum Setting {
   searchSort,
   searchLanguage,
   forYouOrder,
+  forYouNewShare,
 }

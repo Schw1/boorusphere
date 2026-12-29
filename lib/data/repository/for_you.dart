@@ -119,6 +119,39 @@ class ForYou {
     return (counts: counts, total: unique.length);
   }
 
+  /// How much each liked post the feed found with a tag adds to its weight,
+  /// and how many count at most.
+  static const _hitBoost = 0.2;
+  static const _maxHits = 5;
+
+  /// A tag is searched together with one that is with it in this many liked
+  /// posts.
+  static const pairMin = 3;
+
+  /// The tag that goes best with [tag] in [posts]: often with it, and not
+  /// so much without it. Only tags of [weights] that aren't [less]; null if
+  /// none is in [pairMin] posts with it.
+  static String? companionOf(
+    String tag,
+    Iterable<Post> posts, {
+    required Map<String, double> weights,
+    Set<String> less = const {},
+  }) {
+    final together = _count(
+      posts.where((it) => tagsOf(it).contains(tag)),
+    ).counts;
+    final counts = _count(posts).counts;
+    final result = [
+      for (final MapEntry(:key, :value) in together.entries)
+        if (key != tag &&
+            value >= pairMin &&
+            weights.containsKey(key) &&
+            !less.contains(key))
+          (key, value * value / counts[key]!),
+    ]..sort(_byWeight);
+    return result.isEmpty ? null : result.first.$1;
+  }
+
   /// Tags with their weight, most first: how many of [posts] have them.
   /// [blocked] tags are left out.
   ///
@@ -135,6 +168,7 @@ class ForYou {
     Iterable<Post> posts, {
     Set<String> blocked = const {},
     ForYouTaste taste = ForYouTaste.none,
+    Map<String, int> hits = const {},
   }) {
     final (:counts, :total) = _count(posts);
     bool skipped(String tag) =>
@@ -148,7 +182,11 @@ class ForYou {
           (total >= _commonSample && value > total * _commonShare)) {
         continue;
       }
-      final weight = value * value / (value + (taste.disliked[key] ?? 0));
+      final weight =
+          value *
+          value /
+          (value + (taste.disliked[key] ?? 0)) *
+          (1 + _hitBoost * min(hits[key] ?? 0, _maxHits));
       final less = taste.less.contains(key);
       result.add((key, less ? weight * lessFactor : weight));
     }
@@ -317,22 +355,27 @@ class ForYou {
     }
   }
 
-  /// The share of the feed kept for posts of discovered tags.
+  /// The share of the feed kept for posts of discovered tags, unless the
+  /// user chose another one.
   static const discoveryShare = 0.2;
 
   /// [familiar] posts with [fresh] ones (of discovered tags) spread among
-  /// them: at least [discoveryShare] of the feed while there are any, so
+  /// them: at least [share] of the feed while there are any, so
   /// ranking by taste doesn't push the new things to the end. With more of
   /// them they are spread evenly.
-  static List<Post> interleave(List<Post> familiar, List<Post> fresh) {
+  static List<Post> interleave(
+    List<Post> familiar,
+    List<Post> fresh, {
+    double share = discoveryShare,
+  }) {
     final total = familiar.length + fresh.length;
     if (total == 0) return const [];
-    final share = max(discoveryShare, fresh.length / total);
+    final part = max(share, fresh.length / total);
     final result = <Post>[];
     var f = 0;
     var n = 0;
     while (result.length < total) {
-      final due = n < ((result.length + 1) * share + 1e-9).floor();
+      final due = n < ((result.length + 1) * part + 1e-9).floor();
       if (n < fresh.length && (due || f >= familiar.length)) {
         result.add(fresh[n++]);
       } else {

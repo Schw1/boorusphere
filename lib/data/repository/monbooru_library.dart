@@ -18,14 +18,14 @@ class MonbooruLibrary {
   MonbooruLibrary._();
 
   /// Posts in a sample, fetched in pages of [pageSize].
-  static const size = 300;
+  static const size = 600;
   static const pageSize = 100;
 
   /// How long a sample is kept; a failed fetch is tried again after
   /// [retry], and waited for at most [timeout].
   static const keep = Duration(minutes: 30);
   static const retry = Duration(minutes: 5);
-  static const timeout = Duration(seconds: 10);
+  static const timeout = Duration(seconds: 15);
 
   /// The last sample, for the servers it was taken from.
   static ({String servers, DateTime at, bool ok, List<Post> posts})? _last;

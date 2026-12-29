@@ -416,6 +416,10 @@
     "toggle": "Übersetzungs-Notizen"
   },
   "for_you": {
+    "paired_with": "Zusammen mit ${tag} gesucht; deine Wahl gilt für den ersten Tag",
+    "new_share": "Neues entdecken: ${percent} %",
+    "familiar": "Vertraut",
+    "unfamiliar": "Neu",
     "title": "Für dich",
     "refresh": "Andere Tags",
     "no_interests": "Favorisiere ein paar Posts, schick welche an Monbooru oder füge dein Monbooru als Server hinzu: Aus ihren Tags lernt der Feed, was dir gefällt.",
