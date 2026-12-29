@@ -13,6 +13,45 @@ Post _post(int id, List<String> tags, {String server = 'Danbooru'}) =>
 
 void main() {
   group('ForYou', () {
+    test('score: several matches beat one, "less" lowers it', () {
+      const weights = {'a': 9.0, 'b': 4.0, 'c': 4.0};
+      double of(List<String> tags, {Set<String> less = const {}}) =>
+          ForYou.score(_post(1, tags), weights: weights, less: less);
+      expect(of(['a']), 3);
+      expect(of(['b', 'c']), 4);
+      expect(of(['other']), 0);
+      expect(of(['a', 'b'], less: {'b'}), 1.5);
+    });
+
+    test('rank: best fit first, without one search taking over', () {
+      final a = [
+        for (var i = 0; i < 4; i++) _post(i, ['good']),
+      ];
+      final b = [
+        _post(10, []),
+        _post(11, ['good', 'fine']),
+      ];
+      final ranked = ForYou.rank(
+        [a, b],
+        weights: const {'good': 4.0, 'fine': 4.0},
+      );
+      expect(ranked.map((it) => it.id), [11, 0, 1, 2, 3, 10]);
+    });
+
+    test('interleave: a fixed share of discovered posts', () {
+      List<Post> from(int start, int count) => [
+        for (var i = 0; i < count; i++) _post(start + i, []),
+      ];
+      final ids = ForYou.interleave(
+        from(0, 8),
+        from(100, 2),
+      ).map((it) => it.id).toList();
+      expect(ids, [0, 1, 2, 3, 100, 4, 5, 6, 7, 101]);
+      expect(ForYou.interleave(from(0, 2), const []), hasLength(2));
+      expect(ForYou.interleave(const [], from(100, 2)), hasLength(2));
+      expect(ForYou.interleave(const [], const []), isEmpty);
+    });
+
     test('tags of a post', () {
       expect(
         ForYou.tagsOf(
@@ -92,7 +131,7 @@ void main() {
     test('mix takes turns and skips seen and doubles', () {
       final a = [_post(1, []), _post(2, []), _post(3, [])];
       final b = [_post(2, []), _post(4, [])];
-      final mixed = ForYou.mix([a, b], seen: {'3-Danbooru'});
+      final mixed = ForYou.rank([a, b], seen: {'3-Danbooru'});
       expect(mixed.map((it) => it.id), [1, 2, 4]);
     });
 

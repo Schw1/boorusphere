@@ -9,6 +9,7 @@ import 'package:boorusphere/data/repository/downloads/user_download_repo.dart';
 import 'package:boorusphere/data/repository/favorite_post/entity/favorite_post.dart';
 import 'package:boorusphere/data/repository/favorite_post/user_favorite_post_repo.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
+import 'package:boorusphere/data/repository/for_you_seen.dart';
 import 'package:boorusphere/data/repository/reading_progress.dart';
 import 'package:boorusphere/data/repository/saved_search.dart';
 import 'package:boorusphere/data/repository/search_history/entity/search_history.dart';
@@ -67,6 +68,7 @@ void main() async {
     MonbooruHistory.openBox(),
     ServerPins.openBox(),
     ForYouFeedback.openBoxes(),
+    ForYouSeen.openBox(),
   ]);
 
   // Moves a monloader token from older versions out of Hive into the Keychain.

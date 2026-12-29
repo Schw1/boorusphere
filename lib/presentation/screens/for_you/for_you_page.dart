@@ -127,6 +127,9 @@ class ForYouPage extends HookConsumerWidget {
   /// Discovered tags searched besides the picked ones: about one in five.
   static int _discoverCount(int picked) => (picked / 4).ceil();
 
+  /// With fewer unseen posts in a load, seen ones are shown again.
+  static const _minUnseen = 20;
+
   /// Searches sent at once; the rest wait, so a booru isn't asked too
   /// much at the same time.
   static const _parallel = 5;
@@ -161,6 +164,10 @@ class ForYouPage extends HookConsumerWidget {
     final owned = useRef<Set<String>>({});
     final lastDiscovered = useRef<Set<String>>({});
     final random = useMemoized(Random.new);
+    // tag weights of the last refresh, to rank the posts by
+    final weights = useRef<Map<String, double>>(const {});
+    final seen = ref.watch(forYouSeenStoreProvider);
+    useEffect(() => seen.flush, [seen]);
     final feedback = ref.watch(forYouFeedbackStoreProvider);
     useListenable(feedback.changes);
     final settingsRepo = ref.watch(settingsRepoProvider);
@@ -260,6 +267,7 @@ class ForYouPage extends HookConsumerWidget {
       loading.value = true;
       error.value = false;
       final taste = feedback.taste();
+      unawaited(seen.flush());
       final boorus = servers.where(_isBooru).toList();
       var known = const <String>{};
       try {
@@ -292,6 +300,7 @@ class ForYouPage extends HookConsumerWidget {
             taste: taste,
           );
           noInterests.value = interests.isEmpty;
+          weights.value = {for (final (tag, weight) in interests) tag: weight};
           final tags = ForYou.pick(
             interests,
             count: _pickCount(server, all: all),
@@ -321,6 +330,8 @@ class ForYouPage extends HookConsumerWidget {
           return;
         }
         final results = await fetchAll(open);
+        // the search behind each page of results
+        final searched = [...open];
         if (!context.mounted) return;
         if (fresh) {
           // Something new among what the picked tags found is searched as
@@ -376,32 +387,60 @@ class ForYouPage extends HookConsumerWidget {
           if (discovered.isNotEmpty) {
             queries.value = [...queries.value, ...discovered];
             results.addAll(await fetchAll(discovered));
+            searched.addAll(discovered);
             if (!context.mounted) return;
           }
         }
-        // a different order each time, so the same tag doesn't always lead
-        results.shuffle(random);
         // what's in Monbooru already isn't new (unless the feed is of
         // Monbooru)
         bool isOwned(Post post) =>
             owned.value.contains(post.fileMd5) && !isMonbooruPost(post);
+        final excluded = {
+          for (final post in ref.read(favoritePostStateProvider)) post.viewId,
+          ...feedback.hiddenKeys,
+          for (final it in posts.value) it.viewId,
+        };
+        final familiar = <List<Post>>[];
+        final fresher = <List<Post>>[];
         for (final (i, page) in results.indexed) {
-          results[i] = [
+          (searched[i].discovered ? fresher : familiar).add([
             for (final post in page)
-              if (!isOwned(post)) post,
+              if (!isOwned(post) && !excluded.contains(post.viewId)) post,
+          ]);
+        }
+        // a different order each time, so the same tag doesn't always lead
+        familiar.shuffle(random);
+        fresher.shuffle(random);
+        List<Post> ranked(
+          List<List<Post>> pages, {
+          Set<String> without = const {},
+        }) => ForYou.rank(
+          pages,
+          weights: weights.value,
+          less: taste.less,
+          seen: without,
+        );
+        // shown before: only when there is hardly anything else
+        final old = {
+          for (final page in [...familiar, ...fresher])
+            for (final post in page)
+              if (seen.contains(post.viewId)) post.viewId,
+        };
+        final newFamiliar = ranked(familiar, without: old);
+        final newFresh = ranked(
+          fresher,
+          without: {...old, for (final post in newFamiliar) post.viewId},
+        );
+        var next = ForYou.interleave(newFamiliar, newFresh);
+        if (next.length < _minUnseen && old.isNotEmpty) {
+          next = [
+            ...next,
+            ...ranked(
+              [...familiar, ...fresher],
+              without: {for (final post in next) post.viewId},
+            ),
           ];
         }
-        final favorites = {
-          for (final post in ref.read(favoritePostStateProvider)) post.viewId,
-        };
-        final next = ForYou.mix(
-          results,
-          seen: {
-            ...favorites,
-            ...feedback.hiddenKeys,
-            for (final it in posts.value) it.viewId,
-          },
-        );
         posts.value = [...posts.value, ...next];
         error.value = posts.value.isEmpty;
       } finally {
@@ -468,7 +507,10 @@ class ForYouPage extends HookConsumerWidget {
               SliverSafeArea(
                 sliver: SliverPadding(
                   padding: const EdgeInsets.all(10),
-                  sliver: Timeline(posts: visible),
+                  sliver: Timeline(
+                    posts: visible,
+                    onShown: (post) => seen.mark(post.viewId),
+                  ),
                 ),
               ),
               if (loading.value)

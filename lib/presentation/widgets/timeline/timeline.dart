@@ -23,9 +23,12 @@ import 'package:shimmer/shimmer.dart';
 import 'package:tinycolor2/tinycolor2.dart';
 
 class Timeline extends ConsumerWidget {
-  const Timeline({super.key, required this.posts});
+  const Timeline({super.key, required this.posts, this.onShown});
 
   final Iterable<Post> posts;
+
+  /// Called for each post whose thumbnail is built (on or near the screen).
+  final void Function(Post post)? onShown;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,6 +53,7 @@ class Timeline extends ConsumerWidget {
       childCount: posts.length,
       itemBuilder: (context, index) {
         final post = posts.elementAt(index);
+        onShown?.call(post);
         return _ThumbnailCard(
           gridSize: flexibleGrid,
           postdata: (index, post),

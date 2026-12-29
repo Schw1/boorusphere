@@ -234,18 +234,109 @@ class ForYou {
     return picked;
   }
 
-  /// One list from the result pages of several searches, taking turns so
-  /// no tag takes over; posts already in [seen] (by view id) or in the
-  /// feed are left out ([seen] holds `id-serverId` keys).
-  static List<Post> mix(List<List<Post>> pages, {Set<String> seen = const {}}) {
+  /// How many of a post's tags count for its [score], the strongest ones.
+  static const _scoreTags = 6;
+
+  /// How much of its score a post with a tag the user wants less of keeps.
+  static const _lessPostFactor = 0.5;
+
+  /// How well [post] as a whole fits the user: the roots of the weights
+  /// ([weights]: [interests] as a map) of its strongest tags, so several
+  /// matching tags beat a single strong one. A [less] tag adds nothing and
+  /// lowers the score.
+  static double score(
+    Post post, {
+    Map<String, double> weights = const {},
+    Set<String> less = const {},
+  }) {
+    final tags = tagsOf(post);
+    final matches = [
+      for (final tag in tags)
+        if (!less.contains(tag)) sqrt(weights[tag] ?? 0),
+    ]..sort((a, b) => b.compareTo(a));
+    final sum = matches.take(_scoreTags).fold(0.0, (a, b) => a + b);
+    return tags.any(less.contains) ? sum * _lessPostFactor : sum;
+  }
+
+  /// How much each post already taken from a search lowers the rank of the
+  /// next one from it, so no tag takes over.
+  static const _samePagePenalty = 0.3;
+
+  /// One list from the result pages of several searches, the best fitting
+  /// posts ([score]) first, without one search taking over. Without
+  /// [weights] the searches simply take turns. Posts already in [seen]
+  /// (`id-serverId` keys) or in the feed are left out.
+  static List<Post> rank(
+    List<List<Post>> pages, {
+    Map<String, double> weights = const {},
+    Set<String> less = const {},
+    Set<String> seen = const {},
+  }) {
     final taken = {...seen};
+    final queues = [
+      for (final page in pages)
+        [
+          for (final (i, post) in page.indexed)
+            (
+              post: post,
+              at: i,
+              score: score(post, weights: weights, less: less),
+            ),
+        ]..sort((a, b) {
+          final byScore = b.score.compareTo(a.score);
+          return byScore != 0 ? byScore : a.at.compareTo(b.at);
+        }),
+    ];
+    final used = List.filled(queues.length, 0);
+    final next = List.filled(queues.length, 0);
     final result = <Post>[];
-    final longest = pages.fold(0, (m, it) => max(m, it.length));
-    for (var i = 0; i < longest; i++) {
-      for (final page in pages) {
-        if (i >= page.length) continue;
-        final post = page[i];
-        if (taken.add(keyOf(post))) result.add(post);
+    while (true) {
+      var best = -1;
+      var bestValue = 0.0;
+      for (var i = 0; i < queues.length; i++) {
+        // skip what another search already brought
+        while (next[i] < queues[i].length &&
+            taken.contains(keyOf(queues[i][next[i]].post))) {
+          next[i]++;
+        }
+        if (next[i] >= queues[i].length) continue;
+        final value =
+            (1 + queues[i][next[i]].score) / (1 + _samePagePenalty * used[i]);
+        if (best < 0 ||
+            value > bestValue ||
+            (value == bestValue && used[i] < used[best])) {
+          best = i;
+          bestValue = value;
+        }
+      }
+      if (best < 0) return result;
+      final post = queues[best][next[best]++].post;
+      used[best]++;
+      taken.add(keyOf(post));
+      result.add(post);
+    }
+  }
+
+  /// The share of the feed kept for posts of discovered tags.
+  static const discoveryShare = 0.2;
+
+  /// [familiar] posts with [fresh] ones (of discovered tags) spread among
+  /// them: at least [discoveryShare] of the feed while there are any, so
+  /// ranking by taste doesn't push the new things to the end. With more of
+  /// them they are spread evenly.
+  static List<Post> interleave(List<Post> familiar, List<Post> fresh) {
+    final total = familiar.length + fresh.length;
+    if (total == 0) return const [];
+    final share = max(discoveryShare, fresh.length / total);
+    final result = <Post>[];
+    var f = 0;
+    var n = 0;
+    while (result.length < total) {
+      final due = n < ((result.length + 1) * share + 1e-9).floor();
+      if (n < fresh.length && (due || f >= familiar.length)) {
+        result.add(fresh[n++]);
+      } else {
+        result.add(familiar[f++]);
       }
     }
     return result;
