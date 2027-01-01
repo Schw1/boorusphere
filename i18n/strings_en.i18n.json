@@ -64,7 +64,9 @@
       "zero": "No result found for ${query}",
       "other": "No more result for ${query}"
     },
-    "blocked": "'${query}' is blocked by Tags Blocker"
+    "blocked": "'${query}' is blocked by Tags Blocker",
+    "nothing_new": "The last pages only had blocked posts or ones that are already shown.",
+    "search_on": "Keep looking"
   },
   "suggestion": {
     "not_supported": "${server_name} did not support search suggestion",
@@ -176,7 +178,9 @@
     "all": "All servers (${n})",
     "pin": "Pin to the menu",
     "unpin": "Unpin",
-    "pin_hint": "Pin favorites with the pin or a long press"
+    "pin_hint": "Pin favorites with the pin or a long press",
+    "remove_title": "Remove server?",
+    "remove_warning": "${name} and its stored API token are deleted from this device."
   },
   "server_query": {
     "title": "Query",
@@ -253,7 +257,8 @@
       "reading": {
         "title": "Reading and saved searches",
         "desc": "Reading progress, the Continue reading list and saved searches"
-      }
+      },
+      "failed": "The backup couldn't be created. Check the free storage and the app's permission to save files."
     },
     "restore": {
       "title": "Restore data",
@@ -485,5 +490,19 @@
       "other": "${n} posts"
     },
     "pools_failed": "Couldn't load the pools of this post."
+  },
+  "error": {
+    "unknown": "Something went wrong and we don't know why",
+    "timeout": "The server didn't answer in time",
+    "timeout_host": "${host} didn't answer in time",
+    "insecure": "Cannot establish a secure connection",
+    "insecure_host": "Cannot establish a secure connection to ${host}",
+    "connection": "Connection failed",
+    "connection_host": "Failed to connect to ${host}",
+    "stacktrace": "Stacktrace:"
+  },
+  "post_viewer": {
+    "position": "#${current} of ${total}",
+    "position_loading": "#${current} (loading…)"
   }
 }

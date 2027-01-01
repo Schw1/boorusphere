@@ -73,6 +73,8 @@ class _ErrorStatus extends ConsumerWidget {
               n: data.posts.length,
               query: data.option.query,
             );
+    } else if (e == BooruError.nothingNew) {
+      return context.t.pageStatus.nothingNew;
     } else if (e == BooruError.tagsBlocked) {
       return context.t.pageStatus.blocked(query: data.option.query);
     } else {
@@ -129,8 +131,12 @@ class _ErrorStatus extends ConsumerWidget {
                   },
                 ),
                 ElevatedButton(
-                  onPressed: ref.read(pageStateProvider.notifier).load,
-                  child: Text(context.t.retry),
+                  onPressed: ref.read(pageStateProvider.notifier).retry,
+                  child: Text(
+                    e == BooruError.nothingNew
+                        ? context.t.pageStatus.searchOn
+                        : context.t.retry,
+                  ),
                 ),
               ],
             ),
