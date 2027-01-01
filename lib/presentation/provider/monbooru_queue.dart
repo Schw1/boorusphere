@@ -73,7 +73,7 @@ class MonbooruSendReport {
   final bool unconfirmed;
 
   /// Sending failed, or monloader could not add the post.
-  bool get isFailure => error != null || outcome == MonbooruOutcome.failed;
+  bool get isFailure => error != null || (outcome?.isFailure ?? false);
 }
 
 /// Summary of a batch send.
@@ -110,6 +110,12 @@ typedef MonbooruRecorder =
       int jobId, {
       bool isResult,
     });
+
+/// Whether a post is in Monbooru: whether the post was [found] (null: can't
+/// be told), and whether that is because Monbooru couldn't be reached.
+typedef MonbooruPresence = ({bool? found, bool unreachable});
+
+const MonbooruPresence _unknown = (found: null, unreachable: false);
 
 /// Sends posts to monloader, follows the jobs and checks for duplicates.
 ///
@@ -154,7 +160,7 @@ class MonbooruQueue {
   /// misses are re-checked after a while because they may be added later.
   final Map<String, bool> _present = {};
   final Map<String, DateTime> _missCheckedAt = {};
-  final Map<String, Future<bool?>> _checking = {};
+  final Map<String, Future<MonbooruPresence>> _checking = {};
 
   static const _missTtl = Duration(minutes: 10);
 
@@ -179,29 +185,43 @@ class MonbooruQueue {
 
   /// Whether [post] is already in Monbooru: true/false, or null when it
   /// can't be told (no Monbooru server, no md5, request failed).
-  Future<bool?> check(Post post, Iterable<Server> servers) async {
+  Future<bool?> check(Post post, Iterable<Server> servers) async =>
+      (await _check(post, servers)).found;
+
+  /// Like [check], but asks again even if it was asked lately, and tells
+  /// when Monbooru can't be reached.
+  Future<MonbooruPresence> checkNow(Post post, Iterable<Server> servers) async {
+    _missCheckedAt.remove(post.fileMd5);
+    final presence = await _check(post, servers);
+    if (presence.found ?? false) {
+      _set(post, const MonbooruPostState(MonbooruPostStatus.present));
+    }
+    return presence;
+  }
+
+  Future<MonbooruPresence> _check(Post post, Iterable<Server> servers) async {
     final md5 = post.fileMd5;
-    if (md5.isEmpty) return null;
+    if (md5.isEmpty) return _unknown;
     if (_present[md5] ?? false) {
       _markPresent(post);
-      return true;
+      return (found: true, unreachable: false);
     }
     final missAt = _missCheckedAt[md5];
     if (missAt != null && DateTime.now().difference(missAt) < _missTtl) {
-      return false;
+      return (found: false, unreachable: false);
     }
     final server = lookupServer(servers);
-    if (server == null) return null;
+    if (server == null) return _unknown;
 
-    final found = await (_checking[md5] ??= _query(server, md5));
+    final lookup = await (_checking[md5] ??= _query(server, md5));
     unawaited(_checking.remove(md5));
-    if (found ?? false) {
+    if (lookup.found ?? false) {
       _present[md5] = true;
       _markPresent(post);
-    } else if (found == false) {
+    } else if (lookup.found == false) {
       _missCheckedAt[md5] = DateTime.now();
     }
-    return found;
+    return lookup;
   }
 
   void _markPresent(Post post) {
@@ -211,7 +231,7 @@ class MonbooruQueue {
     }
   }
 
-  Future<bool?> _query(Server server, String md5) async {
+  Future<MonbooruPresence> _query(Server server, String md5) async {
     final api = server.apiBase;
     final gallery = MonbooruJsonParser.galleryOf(server);
     final url = '$api/api/v1/images/search';
@@ -239,14 +259,16 @@ class MonbooruQueue {
             ),
           );
       final data = res.data;
-      if (res.statusCode != 200 || data is! Map) return null;
+      if (res.statusCode != 200 || data is! Map) return _unknown;
       final total = data['total'];
       final results = data['results'];
-      if (total is int) return total > 0;
-      return results is List && results.isNotEmpty;
+      return (
+        found: total is int ? total > 0 : results is List && results.isNotEmpty,
+        unreachable: false,
+      );
     } catch (e) {
       debugPrint('MonbooruQueue._query: $e');
-      return null;
+      return (found: null, unreachable: e is DioException);
     }
   }
 
@@ -285,8 +307,12 @@ class MonbooruQueue {
     }
     final deadline = DateTime.now().add(_pollTimeout);
     var errors = 0;
-    while (DateTime.now().isBefore(deadline)) {
+    var last = false;
+    while (!last) {
       await Future<void>.delayed(_pollInterval);
+      // Time also passes while the app is in the background: ask once more
+      // after that, the job is probably done by then.
+      last = !DateTime.now().isBefore(deadline);
       final lookup = await _fetchJob(jobId);
       if (lookup.noRead) {
         _set(post, const MonbooruPostState(MonbooruPostStatus.done));
@@ -322,40 +348,53 @@ class MonbooruQueue {
   }
 
   /// Sends [posts], leaving out those the duplicate check finds in
-  /// Monbooru. [onProgress] gets the number of posts handed over so far.
+  /// Monbooru. Once Monbooru can't be reached, the rest goes unchecked
+  /// (monloader skips duplicates itself): each try would take until its
+  /// time limit. Returns once the last job is done, which may take minutes;
+  /// until it is their turn the posts already count as being sent, so they
+  /// can't be sent twice meanwhile.
   Future<MonbooruBatchReport> sendAll(
     List<Post> posts,
-    Iterable<Server> servers, {
-    void Function(int sent, int total)? onProgress,
-  }) async {
-    final toSend = <Post>[];
-    var alreadyThere = 0;
+    Iterable<Server> servers,
+  ) async {
+    final wanted = <Post>[];
     for (final post in posts) {
       final state = stateOf(post);
-      if (state.isInMonbooru || state.isBusy) {
-        alreadyThere++;
-        continue;
-      }
-      if (await check(post, servers) ?? false) {
-        alreadyThere++;
+      if (state.isInMonbooru || state.isBusy) continue;
+      _set(post, const MonbooruPostState(MonbooruPostStatus.sending));
+      wanted.add(post);
+    }
+
+    final toSend = <Post>[];
+    var canCheck = true;
+    for (final post in wanted) {
+      final lookup = canCheck ? await _check(post, servers) : _unknown;
+      canCheck = canCheck && !lookup.unreachable;
+      if (lookup.found ?? false) {
+        _set(post, const MonbooruPostState(MonbooruPostStatus.present));
       } else {
         toSend.add(post);
       }
     }
+    final alreadyThere = posts.length - toSend.length;
 
     final reports = <Future<MonbooruSendReport>>[];
     MonbooruError? firstError;
-    var sent = 0;
     for (final post in toSend) {
       final completer = Completer<MonbooruSendReport>();
       reports.add(completer.future);
       final error = await send(post, onReport: completer.complete);
       firstError ??= error;
-      onProgress?.call(++sent, toSend.length);
       // monloader not set up or unreachable: the rest would fail the same.
       if (error != null &&
           error.kind != MonbooruErrorKind.noUrl &&
           error.kind != MonbooruErrorKind.http) {
+        for (final post in toSend.skip(reports.length)) {
+          _set(
+            post,
+            MonbooruPostState(MonbooruPostStatus.failed, error: error),
+          );
+        }
         break;
       }
     }

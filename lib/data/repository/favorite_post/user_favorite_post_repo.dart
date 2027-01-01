@@ -17,6 +17,9 @@ class UserFavoritePostRepo implements FavoritePostRepo {
   }
 
   @override
+  Iterable<FavoritePost> getEntries() => box.values;
+
+  @override
   Future<void> clear() async {
     await box.clear();
   }

@@ -18,14 +18,14 @@ class MonbooruLibrary {
   MonbooruLibrary._();
 
   /// Posts in a sample, fetched in pages of [pageSize].
-  static const size = 300;
+  static const size = 600;
   static const pageSize = 100;
 
-  /// How long a sample is kept; a failed fetch is tried again after
-  /// [retry], and waited for at most [timeout].
+  /// How long a sample is kept; if pages of it failed, it is fetched again
+  /// after [retry]. Each page is waited for at most [timeout].
   static const keep = Duration(minutes: 30);
   static const retry = Duration(minutes: 5);
-  static const timeout = Duration(seconds: 10);
+  static const timeout = Duration(seconds: 15);
 
   /// The last sample, for the servers it was taken from.
   static ({String servers, DateTime at, bool ok, List<Post> posts})? _last;
@@ -59,25 +59,23 @@ class MonbooruLibrary {
     );
     Future<List<Post>?> page(Server server, int n) async {
       try {
-        return (await fetch(server, option, n)).toList();
+        return (await fetch(server, option, n).timeout(timeout)).toList();
       } catch (_) {
         return null;
       }
     }
 
-    List<List<Post>?>? fetched;
-    try {
-      fetched = await Future.wait([
-        for (final server in servers)
-          for (var n = 0; n < pages; n++) page(server, n),
-      ]).timeout(timeout);
-    } on TimeoutException {
-      fetched = null;
-    }
-    final ok = fetched != null && fetched.any((it) => it != null);
-    final posts = [...?fetched?.expand((it) => it ?? const <Post>[])];
-    final kept = ok ? posts : last?.posts ?? const <Post>[];
-    _last = (servers: key, at: DateTime.now(), ok: ok, posts: kept);
+    // a page that fails or takes too long doesn't cost the others
+    final fetched = await Future.wait([
+      for (final server in servers)
+        for (var n = 0; n < pages; n++) page(server, n),
+    ]);
+    final complete = fetched.every((it) => it != null);
+    final posts = [...fetched.nonNulls.expand((it) => it)];
+    final kept = fetched.any((it) => it != null)
+        ? posts
+        : last?.posts ?? const <Post>[];
+    _last = (servers: key, at: DateTime.now(), ok: complete, posts: kept);
     return kept;
   }
 }

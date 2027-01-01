@@ -59,7 +59,7 @@ Security:
 
 ## Automatic backups
 
-Settings → Backup and Restore → **Automatic backup**. iOS gives apps no reliable background time, so the backup runs when the app starts or returns to the foreground and the last automatic backup is older than the chosen interval (daily/weekly). Files are named `boorusphere_autobackup_<time>.zip` in `Documents/Boorusphere/backups`; only the newest N (1/3/5/10) are kept, manual backups (`boorusphere_backup_…`) are never deleted. API tokens are not part of any backup, and automatic backups never contain the login data from URL suffixes.
+Settings → Backup and Restore → **Automatic backup**. iOS gives apps no reliable background time, so the backup runs when the app starts or returns to the foreground and the last automatic backup is older than the chosen interval (daily/weekly). Files are named `boorusphere_autobackup_<time>.zip` in `Documents/Boorusphere/backups`; only the newest N (1/3/5/10) are kept, manual backups (`boorusphere_backup_…`) are never deleted. Automatic backups never contain API tokens or the login data from URL suffixes; manual ones only with "Include login data".
 
 ## Random order
 
@@ -81,7 +81,7 @@ Set the address and an API token with **write** scope under Settings → "Monboo
 
 ### Result after sending
 
-monloader answers with a job id. The app polls `GET /api/v1/queue/{id}` every 2 s (for up to 3 minutes, also after leaving the viewer) and shows the outcome: added, already in Monbooru, skipped, or failed with monloader's reason. Without read scope or when the job takes longer, it says that no result can be shown.
+monloader answers with a job id. The app polls `GET /api/v1/queue/{id}` every 2 s (for up to 3 minutes, also after leaving the viewer) and shows the outcome: added, already in Monbooru, skipped, or failed with monloader's reason. Without read scope or when the job takes longer, it says that no result can be shown. The Monbooru history finds out later (`MonbooruVerifier`): it searches Monbooru for the md5, then asks monloader for the job. By itself when opened, for sends without a result; with the button also for failed ones.
 
 ### Duplicates
 
@@ -89,7 +89,15 @@ Boorus report a post's file md5 (Danbooru, Gelbooru, Moebooru, e621, Szurubooru,
 
 ### Sending several posts
 
-Long-press a thumbnail in the timeline or in Favorites to start selecting, tap more to add or remove them. The bar on top selects all loaded posts or sends the selection. Posts already in Monbooru (and posts from Monbooru itself) are left out; one message sums up the result.
+Long-press a thumbnail in the timeline or in Favorites to start selecting, tap more to add or remove them. The bar on top selects all loaded posts or sends the selection. Posts already in Monbooru (and posts from Monbooru itself) are left out; sending goes on in the background (the selection is free again at once), and one message sums up the result when all jobs are done.
+
+## For you
+
+- **What it learns from:** favorites, finished downloads, thumbs up, posts sent to Monbooru and a random sample of the Monbooru library (`ForYouBasis`). A like counts twice as much today as after a year (`ForYou.recency`). Scrolling past a post never counts against its tags; only a thumbs down, "Less" and "Never" do.
+- **Kept feeds:** the last feed of each server choice and the one before it are in the Hive box `for_you_feeds` (up to 300 posts each, five server choices), on this device only and not in backups. A feed is dropped when another rating is chosen in the settings.
+- **Artists:** up to 20 artists with two or more liked posts, plus the ones that are followed. They are asked for when the app starts or comes back (for the number in the menu) and when "For you" is opened, at most every 30 minutes while the app runs, 20 posts each. The choices are in backups (`for_you_artists.json`), how far the user has looked is not. Boorus without tag categories (Gelbooru, rule34.xxx …) don't name the artist of a post: there, artists are followed by name, or known from other servers.
+- **More like this:** one search for the newest posts of the booru tells which tags are common there; up to eight more look for the post's artists, characters and special motifs (`SimilarPosts`).
+- **Versions of a picture** are found by parent and child posts among the loaded posts only, so "+4" is not the number on the booru.
 
 ## Video seek bar
 

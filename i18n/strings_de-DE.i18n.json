@@ -64,7 +64,9 @@
       "zero": "Kein Ergebnis für ${query} gefunden",
       "other": "Keine weiteren Ergebnisse für ${query}"
     },
-    "blocked": "'${query}' wird von der Tags-Blockierung blockiert"
+    "blocked": "'${query}' wird von der Tags-Blockierung blockiert",
+    "nothing_new": "Die letzten Seiten enthielten nur blockierte oder schon gezeigte Posts.",
+    "search_on": "Weitersuchen"
   },
   "suggestion": {
     "not_supported": "${server_name} unterstützt keine Suchvorschläge",
@@ -175,7 +177,9 @@
     "all": "Alle Server (${n})",
     "pin": "Im Menü anpinnen",
     "unpin": "Lösen",
-    "pin_hint": "Favoriten mit der Nadel oder langem Drücken anpinnen"
+    "pin_hint": "Favoriten mit der Nadel oder langem Drücken anpinnen",
+    "remove_title": "Server entfernen?",
+    "remove_warning": "${name} und der gespeicherte API-Token werden von diesem Gerät gelöscht."
   },
   "server_query": {
     "title": "Abfrage",
@@ -233,6 +237,10 @@
       "title": "In Fotos speichern",
       "desc": "Heruntergeladene Bilder und Videos zusätzlich in der Fotos-App ablegen. WebM-Videos unterstützt Fotos nicht, sie bleiben in Dateien.",
       "no_access": "Kein Zugriff auf Fotos. Erlaube ihn in den iOS-Einstellungen → Boorusphere."
+    },
+    "collapse_variants": {
+      "title": "Versionen eines Bildes zusammenfassen",
+      "desc": "Zeigt Versionen eines Bildes, die der Booru miteinander verknüpft, in Suchen als eine Kachel mit ihrer Anzahl. In „Für dich“ ist das immer so."
     }
   },
   "data_backup": {
@@ -251,7 +259,8 @@
       "reading": {
         "title": "Lesen und gespeicherte Suchen",
         "desc": "Lesefortschritt, die Weiterlesen-Liste und gespeicherte Suchen"
-      }
+      },
+      "failed": "Die Sicherung konnte nicht erstellt werden. Prüfe den freien Speicher und ob die App Dateien speichern darf."
     },
     "restore": {
       "title": "Daten wiederherstellen",
@@ -308,10 +317,15 @@
       "skipped": "monloader hat den Post übersprungen",
       "failed": "monloader konnte den Post nicht hinzufügen",
       "failed_with": "monloader konnte den Post nicht hinzufügen: ${error}",
-      "unconfirmed": "An monloader gesendet. Kein Ergebnis verfügbar (der Token braucht Leserecht, oder der Auftrag läuft noch)."
+      "unconfirmed": "An monloader gesendet. Kein Ergebnis verfügbar (der Token braucht Leserecht, oder der Auftrag läuft noch).",
+      "present": "In Monbooru",
+      "missing": "Nicht in Monbooru gefunden"
     },
     "batch": {
-      "sending": "Sende ${sent}/${total} an Monbooru…",
+      "started": {
+        "one": "Sende ${n} Post an Monbooru…",
+        "other": "Sende ${n} Posts an Monbooru…"
+      },
       "added": "${n} hinzugefügt",
       "already_there": "${n} schon in Monbooru",
       "skipped": "${n} übersprungen",
@@ -328,8 +342,7 @@
       "count": "${n} ausgewählt",
       "select_all": "Alle auswählen",
       "clear": "Auswahl aufheben",
-      "send": "An Monbooru senden",
-      "sending": "Sende…"
+      "send": "An Monbooru senden"
     },
     "history": {
       "title": "Monbooru-Verlauf",
@@ -338,7 +351,15 @@
       "resend": "Erneut senden",
       "clear": "Verlauf leeren",
       "clear_hint": "Nur diese Liste wird geleert, aus Monbooru wird nichts entfernt.",
-      "remove_successful": "Erfolgreiche entfernen"
+      "remove_successful": "Erfolgreiche entfernen",
+      "check": "Prüfen, ob es in Monbooru ist"
+    },
+    "check": {
+      "present": "${n} in Monbooru",
+      "running": "${n} noch in der Warteschlange",
+      "missing": "${n} nicht in Monbooru",
+      "unclear": "${n} unklar",
+      "nothing": "Nichts mehr zu prüfen"
     }
   },
   "random_order": {
@@ -416,9 +437,13 @@
     "toggle": "Übersetzungs-Notizen"
   },
   "for_you": {
+    "paired_with": "Zusammen mit ${tag} gesucht; deine Wahl gilt für den ersten Tag",
+    "new_share": "Neues entdecken: ${percent} %",
+    "familiar": "Vertraut",
+    "unfamiliar": "Neu",
     "title": "Für dich",
     "refresh": "Andere Tags",
-    "no_interests": "Favorisiere ein paar Posts, schick welche an Monbooru oder füge dein Monbooru als Server hinzu: Aus ihren Tags lernt der Feed, was dir gefällt.",
+    "no_interests": "Favorisiere ein paar Posts oder lade sie herunter, schick welche an Monbooru oder füge dein Monbooru als Server hinzu: Aus ihren Tags lernt der Feed, was dir gefällt.",
     "nothing_found": "Für die gewählten Tags wurde nichts gefunden. Tippe auf Aktualisieren für andere.",
     "servers": "Server",
     "all_servers": "Alle Server",
@@ -466,6 +491,31 @@
     "suspect_count": {
       "one": "In ${n} Post mit Daumen runter",
       "other": "In ${n} Posts mit Daumen runter"
+    },
+    "previous": "Voriger Feed",
+    "learned_downloads": {
+      "one": "${n} Download",
+      "other": "${n} Downloads"
+    },
+    "why": {
+      "title": "Warum es in „Für dich“ ist",
+      "found_with": "Gefunden über",
+      "fits": "Passt wegen"
+    },
+    "artists": {
+      "title": "Künstler",
+      "new_count": "Neue Posts: ${n}",
+      "new": "Neu",
+      "empty": "Noch keine Künstler. Sie erscheinen hier von selbst, wenn dir mehrere ihrer Posts gefallen. Oder folge einem: mit dem Knopf oben oder in den Details eines Posts.",
+      "nothing_found": "Auf diesem Server wurde nichts von deinen Künstlern gefunden.",
+      "manage": "Deine Künstler",
+      "follow": "Folgen",
+      "unfollow": "Nicht mehr folgen",
+      "following": "Du folgst",
+      "hide": "Hier nicht zeigen",
+      "hidden": "Ausgeblendet",
+      "add_hint": "Künstler-Tag, z. B. aus den Details eines Posts",
+      "has_new": "Neue Posts seit deinem letzten Besuch"
     }
   },
   "relations": {
@@ -479,5 +529,26 @@
       "other": "${n} Posts"
     },
     "pools_failed": "Die Pools dieses Posts konnten nicht geladen werden."
+  },
+  "error": {
+    "unknown": "Etwas ist schiefgelaufen, die Ursache ist unbekannt",
+    "timeout": "Der Server hat nicht rechtzeitig geantwortet",
+    "timeout_host": "${host} hat nicht rechtzeitig geantwortet",
+    "insecure": "Keine sichere Verbindung möglich",
+    "insecure_host": "Keine sichere Verbindung zu ${host} möglich",
+    "connection": "Verbindung fehlgeschlagen",
+    "connection_host": "Verbindung zu ${host} fehlgeschlagen",
+    "stacktrace": "Technische Details:"
+  },
+  "post_viewer": {
+    "position": "#${current} von ${total}",
+    "position_loading": "#${current} (lädt…)"
+  },
+  "similar": {
+    "title": "Mehr davon",
+    "nothing_found": "Auf diesem Server wurde nichts Ähnliches gefunden."
+  },
+  "variants": {
+    "more": "Alle Versionen zeigen"
   }
 }

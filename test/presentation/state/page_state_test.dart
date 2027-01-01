@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:boorusphere/data/repository/booru/entity/booru_error.dart';
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
@@ -34,6 +36,9 @@ class _Repo implements ImageboardRepo {
   final asked = <(PageOption, int)>[];
   Object? failure;
 
+  /// Requests (by their number) that wait until they are let through.
+  final gates = <int, Completer<void>>{};
+
   @override
   Server get server => _server;
 
@@ -43,6 +48,7 @@ class _Repo implements ImageboardRepo {
   @override
   Future<Set<Post>> getPage(PageOption option, int index) async {
     asked.add((option, index));
+    await gates[asked.length - 1]?.future;
     if (failure case final error?) throw error;
     return index < pages.length ? pages[index].toSet() : {};
   }
@@ -208,6 +214,105 @@ void main() {
 
       expect(shown(), [2, 1]);
       expect(repo.asked.map((it) => it.$2), [0, 1]);
+    });
+
+    test('several pages with nothing to show end with an error', () async {
+      await block('gore');
+      repo.pages = [
+        [_post(20)],
+        for (var i = 0; i < PageState.maxSkippedPages; i++)
+          [
+            _post(10 - i, ['gore']),
+          ],
+        [_post(1)],
+      ];
+      await search('cat');
+      await notifier().loadMore();
+
+      final result = state();
+      expect(result, isA<ErrorFetchResult>());
+      expect((result as ErrorFetchResult).error, BooruError.nothingNew);
+      expect(shown(), [20]);
+
+      // goes on behind the skipped pages
+      await notifier().retry();
+      expect(state(), isA<DataFetchResult>());
+      expect(shown(), [20, 1]);
+    });
+
+    test('a new search with nothing to show can be continued', () async {
+      await block('gore');
+      repo.pages = [
+        for (var i = 0; i < PageState.maxSkippedPages; i++)
+          [
+            _post(10 - i, ['gore']),
+          ],
+        [_post(1)],
+      ];
+      await search('cat');
+      expect(shown(), isEmpty);
+
+      await notifier().retry();
+      expect(shown(), [1]);
+      expect(repo.asked.map((it) => it.$2), [0, 1, 2, 3, 4]);
+    });
+
+    test('unblocking brings back posts of skipped pages', () async {
+      await block('gore');
+      repo.pages = [
+        for (var i = 0; i < PageState.maxSkippedPages; i++)
+          [
+            _post(10 - i, ['gore']),
+          ],
+      ];
+      await search('cat');
+      final key = ref.read(tagsBlockerStateProvider).keys.single;
+      await ref.read(tagsBlockerStateProvider.notifier).delete(key);
+
+      expect(shown(), [10, 9, 8, 7]);
+    });
+
+    test('a page that arrives after a refresh is dropped', () async {
+      repo.pages = [
+        [_post(4), _post(3)],
+        [_post(2), _post(1)],
+      ];
+      await search('cat');
+      final late = repo.gates[1] = Completer();
+      final fresh = repo.gates[2] = Completer();
+      final more = notifier().loadMore();
+      await pumpEventQueue();
+      final refresh = search('dog');
+      await pumpEventQueue();
+
+      late.complete();
+      await more;
+      expect(state(), isA<LoadingFetchResult>());
+      expect(shown(), isEmpty);
+
+      fresh.complete();
+      await refresh;
+      expect(shown(), [4, 3]);
+      // the next page is asked for as usual
+      await notifier().loadMore();
+      expect(repo.asked.last.$2, 1);
+      expect(shown(), [4, 3, 2, 1]);
+    });
+
+    test('an old failure does not replace the new results', () async {
+      repo.pages = [
+        [_post(4)],
+      ];
+      await search('cat');
+      final late = repo.gates[1] = Completer();
+      final more = notifier().loadMore();
+      await pumpEventQueue();
+      await search('dog');
+      late.completeError(Exception('too late'));
+      await more;
+
+      expect(state(), isA<DataFetchResult>());
+      expect(shown(), [4]);
     });
 
     test(

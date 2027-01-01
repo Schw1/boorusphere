@@ -90,6 +90,25 @@ class ServerAuthStore {
     return restored;
   }
 
+  /// Removes the tokens that no longer fit after the server list changed
+  /// from [before] to [after]: of servers that are gone, and of those with
+  /// another address now. Servers in [keep] got a new token meanwhile.
+  static Future<void> removeStale(
+    Iterable<Server> before,
+    Iterable<Server> after, {
+    Set<String> keep = const {},
+  }) async {
+    final left = {for (final server in after) server.id};
+    final stale = {
+      for (final server in before)
+        if (!left.contains(server.id)) server.id,
+      ...movedServers(before, after),
+    };
+    for (final id in stale.difference(keep)) {
+      await remove(id);
+    }
+  }
+
   /// Ids of servers in [after] whose address points somewhere else than
   /// that of the same server in [before]. Their stored token belongs to
   /// the old address and must not be sent to the new one.
@@ -101,11 +120,14 @@ class ServerAuthStore {
     return {
       for (final server in after)
         if (old[server.id] case final previous?)
-          if (_origin(previous.homepage) != _origin(server.homepage) ||
-              _origin(previous.apiAddress) != _origin(server.apiAddress))
-            server.id,
+          if (!isSameAddress(previous, server)) server.id,
     };
   }
+
+  /// Whether requests to [a] and [b] go to the same place.
+  static bool isSameAddress(Server a, Server b) =>
+      _origin(a.homepage) == _origin(b.homepage) &&
+      _origin(a.apiAddress) == _origin(b.apiAddress);
 
   /// Authorization header for a request to [url] on [server].
   ///

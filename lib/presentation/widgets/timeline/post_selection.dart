@@ -130,34 +130,30 @@ class _SelectionBar extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     useListenable(selection);
-    final progress = useState<(int, int)?>(null);
     final t = context.t.monbooru.selection;
 
+    /// Sends in the background: the jobs may take minutes, and the user can
+    /// go on, also with another selection. A message tells how it went.
     Future<void> send() async {
       final servers = ref.read(serverStateProvider);
+      final queue = ref.read(monbooruQueueProvider);
       // Posts that come from Monbooru itself are not sent back to it.
       final picked = selection.posts.where((post) {
         final server = servers.findById(post.serverId);
         return server == null || !MonbooruJsonParser.isMonbooru(server);
       }).toList();
-      progress.value = (0, picked.length);
-      final report = await ref
-          .read(monbooruQueueProvider)
-          .sendAll(
-            picked,
-            servers,
-            onProgress: (sent, total) {
-              if (context.mounted) progress.value = (sent, total);
-            },
-          );
-      if (context.mounted) {
-        progress.value = null;
-        selection.clear();
+      if (picked.isNotEmpty) {
+        showRootSnackBar(
+          (context) => context.t.monbooru.batch.started(n: picked.length),
+          duration: const Duration(seconds: 2),
+        );
       }
+      selection.clear();
+      // this bar is gone from here on
+      final report = await queue.sendAll(picked, servers);
       showRootSnackBar(report.describe, duration: const Duration(seconds: 6));
     }
 
-    final sending = progress.value;
     return SafeArea(
       bottom: false,
       child: Card(
@@ -171,47 +167,32 @@ class _SelectionBar extends HookConsumerWidget {
               IconButton(
                 tooltip: t.clear,
                 icon: const Icon(Icons.close),
-                onPressed: sending == null ? selection.clear : null,
+                onPressed: selection.clear,
               ),
               Expanded(
                 child: Text(
-                  sending == null
-                      ? t.count(n: selection.length)
-                      : context.t.monbooru.batch.sending(
-                          sent: sending.$1,
-                          total: sending.$2,
-                        ),
+                  t.count(n: selection.length),
                   style: context.theme.textTheme.titleMedium,
                 ),
               ),
               IconButton(
                 tooltip: t.selectAll,
                 icon: const Icon(Icons.select_all),
-                onPressed: sending == null
-                    ? () => selection.selectAll(posts())
-                    : null,
+                onPressed: () => selection.selectAll(posts()),
               ),
               for (final action in actions)
                 IconButton(
                   tooltip: action.tooltip,
                   icon: Icon(action.icon),
-                  onPressed: sending == null
-                      ? () async {
-                          await action.onPressed(context, selection.posts);
-                          selection.clear();
-                        }
-                      : null,
+                  onPressed: () async {
+                    await action.onPressed(context, selection.posts);
+                    selection.clear();
+                  },
                 ),
               IconButton(
                 tooltip: t.send,
-                icon: sending == null
-                    ? const Icon(Icons.cloud_upload_outlined)
-                    : const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                onPressed: sending == null ? send : null,
+                icon: const Icon(Icons.cloud_upload_outlined),
+                onPressed: send,
               ),
             ],
           ),

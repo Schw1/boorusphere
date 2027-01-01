@@ -9,5 +9,8 @@ abstract class ContentSetting with _$ContentSetting {
     @Default(false) bool blurTimelineOnly,
     @Default(false) bool loadOriginal,
     @Default(false) bool videoMuted,
+
+    /// Versions of a picture are one tile, also in searches.
+    @Default(false) bool collapseVariants,
   }) = _ContentSetting;
 }

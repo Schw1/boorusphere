@@ -1,4 +1,5 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/settings/server_setting_state.dart';
@@ -29,6 +30,35 @@ class ServerPage extends ConsumerWidget {
 
 class _Content extends ConsumerWidget {
   const _Content();
+
+  /// Asks first: the server's settings and API token go for good.
+  Future<void> _confirmRemove(
+    BuildContext context,
+    WidgetRef ref,
+    Server server,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.t.servers.removeTitle),
+        icon: const Icon(Icons.delete_outline),
+        content: Text(context.t.servers.removeWarning(name: server.name)),
+        actions: [
+          TextButton(
+            onPressed: () => context.navigator.pop(false),
+            child: Text(context.t.cancel),
+          ),
+          ElevatedButton(
+            onPressed: () => context.navigator.pop(true),
+            child: Text(context.t.remove),
+          ),
+        ],
+      ),
+    );
+    if ((confirmed ?? false) && context.mounted) {
+      await ref.read(serverStateProvider.notifier).remove(server);
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -96,7 +126,7 @@ class _Content extends ConsumerWidget {
                             ),
                           );
                         case 'remove':
-                          ref.read(serverStateProvider.notifier).remove(it);
+                          _confirmRemove(context, ref, it);
                       }
                     },
                     itemBuilder: (context) => [

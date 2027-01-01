@@ -68,8 +68,8 @@ void main() {
     await feedback.like(post, now: DateTime(2024));
     await feedback.like(_post(8, ['hat']), now: DateTime(2025));
     expect(feedback.isLiked(post), isTrue);
-    expect(feedback.likedPosts().map((it) => it.id), [8, 7]);
-    expect(feedback.likedPosts().last.tags, ['cat_ears']);
+    expect(feedback.likedPosts().map((it) => it.post.id), [8, 7]);
+    expect(feedback.likedPosts().last.post.tags, ['cat_ears']);
 
     await feedback.hide([post]);
     expect(feedback.isLiked(post), isFalse);
@@ -109,7 +109,7 @@ void main() {
     expect(feedback.choiceOf('glasses'), ForYouTagChoice.less);
     expect(feedback.choiceOf('scarf'), ForYouTagChoice.never);
     expect(feedback.choiceOf('bad'), isNull);
-    expect(feedback.likedPosts().single.tags, ['umbrella']);
+    expect(feedback.likedPosts().single.post.tags, ['umbrella']);
     expect(feedback.hiddenKeys, {'1-Danbooru'});
     expect(feedback.taste().disliked, {'hat': 1});
     await feedback.import('broken');

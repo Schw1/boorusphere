@@ -64,7 +64,9 @@
       "zero": "No result found for ${query}",
       "other": "No more result for ${query}"
     },
-    "blocked": "'${query}' is blocked by Tags Blocker"
+    "blocked": "'${query}' is blocked by Tags Blocker",
+    "nothing_new": "The last pages only had blocked posts or ones that are already shown.",
+    "search_on": "Keep looking"
   },
   "suggestion": {
     "not_supported": "${server_name} did not support search suggestion",
@@ -176,7 +178,9 @@
     "all": "All servers (${n})",
     "pin": "Pin to the menu",
     "unpin": "Unpin",
-    "pin_hint": "Pin favorites with the pin or a long press"
+    "pin_hint": "Pin favorites with the pin or a long press",
+    "remove_title": "Remove server?",
+    "remove_warning": "${name} and its stored API token are deleted from this device."
   },
   "server_query": {
     "title": "Query",
@@ -235,6 +239,10 @@
       "title": "Save to Photos",
       "desc": "Also add downloaded images and videos to the Photos app. WebM videos are not supported by Photos and stay in Files.",
       "no_access": "No access to Photos. Allow it in iOS Settings → Boorusphere."
+    },
+    "collapse_variants": {
+      "title": "Group versions of a picture",
+      "desc": "Show versions of a picture that the booru links to each other as one in searches, with their number. \"For you\" always does."
     }
   },
   "data_backup": {
@@ -253,7 +261,8 @@
       "reading": {
         "title": "Reading and saved searches",
         "desc": "Reading progress, the Continue reading list and saved searches"
-      }
+      },
+      "failed": "The backup couldn't be created. Check the free storage and the app's permission to save files."
     },
     "restore": {
       "title": "Restore data",
@@ -310,10 +319,15 @@
       "skipped": "monloader skipped the post",
       "failed": "monloader couldn't add the post",
       "failed_with": "monloader couldn't add the post: ${error}",
-      "unconfirmed": "Sent to monloader. No result to show (the token needs read scope, or the job is still running)."
+      "unconfirmed": "Sent to monloader. No result to show (the token needs read scope, or the job is still running).",
+      "present": "In Monbooru",
+      "missing": "Not found in Monbooru"
     },
     "batch": {
-      "sending": "Sending ${sent}/${total} to Monbooru…",
+      "started": {
+        "one": "Sending ${n} post to Monbooru…",
+        "other": "Sending ${n} posts to Monbooru…"
+      },
       "added": "${n} added",
       "already_there": "${n} already in Monbooru",
       "skipped": "${n} skipped",
@@ -330,8 +344,7 @@
       "count": "${n} selected",
       "select_all": "Select all",
       "clear": "Clear selection",
-      "send": "Send to Monbooru",
-      "sending": "Sending…"
+      "send": "Send to Monbooru"
     },
     "history": {
       "title": "Monbooru history",
@@ -340,7 +353,15 @@
       "resend": "Send again",
       "clear": "Clear history",
       "clear_hint": "Only this list is cleared, nothing is removed from Monbooru.",
-      "remove_successful": "Remove successful"
+      "remove_successful": "Remove successful",
+      "check": "Check if it's in Monbooru"
+    },
+    "check": {
+      "present": "${n} in Monbooru",
+      "running": "${n} still in the queue",
+      "missing": "${n} not in Monbooru",
+      "unclear": "${n} unclear",
+      "nothing": "Nothing left to check"
     }
   },
   "random_order": {
@@ -418,9 +439,13 @@
     "toggle": "Translation notes"
   },
   "for_you": {
+    "paired_with": "Searched together with ${tag}; your choice applies to the first tag",
+    "new_share": "New discoveries: ${percent} %",
+    "familiar": "Familiar",
+    "unfamiliar": "New",
     "title": "For you",
     "refresh": "Other tags",
-    "no_interests": "Favorite a few posts, send some to Monbooru or add your Monbooru as a server: the feed learns what you like from their tags.",
+    "no_interests": "Favorite or download a few posts, send some to Monbooru or add your Monbooru as a server: the feed learns what you like from their tags.",
     "nothing_found": "Nothing found for the picked tags. Pull down or tap refresh for other ones.",
     "servers": "Servers",
     "all_servers": "All servers",
@@ -468,6 +493,31 @@
     "suspect_count": {
       "one": "In ${n} post marked as not interesting",
       "other": "In ${n} posts marked as not interesting"
+    },
+    "previous": "Previous feed",
+    "learned_downloads": {
+      "one": "${n} download",
+      "other": "${n} downloads"
+    },
+    "why": {
+      "title": "Why it is in \"For you\"",
+      "found_with": "Found with",
+      "fits": "Fits because of"
+    },
+    "artists": {
+      "title": "Artists",
+      "new_count": "New posts: ${n}",
+      "new": "New",
+      "empty": "No artists yet. They show up here by themselves when you like several of their posts, or follow one: with the button above or in the details of a post.",
+      "nothing_found": "Nothing found of your artists on this server.",
+      "manage": "Your artists",
+      "follow": "Follow",
+      "unfollow": "Unfollow",
+      "following": "Following",
+      "hide": "Don't show here",
+      "hidden": "Hidden",
+      "add_hint": "Artist tag, e.g. from the details of a post",
+      "has_new": "New posts since your last visit"
     }
   },
   "relations": {
@@ -481,5 +531,26 @@
       "other": "${n} posts"
     },
     "pools_failed": "Couldn't load the pools of this post."
+  },
+  "error": {
+    "unknown": "Something went wrong and we don't know why",
+    "timeout": "The server didn't answer in time",
+    "timeout_host": "${host} didn't answer in time",
+    "insecure": "Cannot establish a secure connection",
+    "insecure_host": "Cannot establish a secure connection to ${host}",
+    "connection": "Connection failed",
+    "connection_host": "Failed to connect to ${host}",
+    "stacktrace": "Stacktrace:"
+  },
+  "post_viewer": {
+    "position": "#${current} of ${total}",
+    "position_loading": "#${current} (loading…)"
+  },
+  "similar": {
+    "title": "More like this",
+    "nothing_found": "Nothing similar found on this server."
+  },
+  "variants": {
+    "more": "Show all versions"
   }
 }

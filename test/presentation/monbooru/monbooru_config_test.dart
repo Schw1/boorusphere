@@ -52,4 +52,19 @@ void main() {
     expect(config.url, 'http://restored');
     expect(config.token, 'token-r');
   });
+
+  test('a restored address without a token drops the old one', () async {
+    await MonbooruSender.save('http://one', 'token-a');
+    await MonbooruSender.importBackup(jsonEncode({'url': 'http://other'}));
+
+    final config = await MonbooruSender.load();
+    expect(config.url, 'http://other');
+    expect(config.token, isEmpty);
+  });
+
+  test('the same address keeps the token', () async {
+    await MonbooruSender.save('http://one', 'token-a');
+    await MonbooruSender.importBackup(jsonEncode({'url': 'http://one/'}));
+    expect((await MonbooruSender.load()).token, 'token-a');
+  });
 }

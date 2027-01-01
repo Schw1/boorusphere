@@ -23,9 +23,15 @@ import 'package:shimmer/shimmer.dart';
 import 'package:tinycolor2/tinycolor2.dart';
 
 class Timeline extends ConsumerWidget {
-  const Timeline({super.key, required this.posts});
+  const Timeline({super.key, required this.posts, this.onShown, this.badgeOf});
 
   final Iterable<Post> posts;
+
+  /// Called for each post whose thumbnail is built (on or near the screen).
+  final void Function(Post post)? onShown;
+
+  /// A mark for the top left corner of a post's thumbnail, if any.
+  final Widget? Function(Post post)? badgeOf;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,9 +56,11 @@ class Timeline extends ConsumerWidget {
       childCount: posts.length,
       itemBuilder: (context, index) {
         final post = posts.elementAt(index);
+        onShown?.call(post);
         return _ThumbnailCard(
           gridSize: flexibleGrid,
           postdata: (index, post),
+          badge: badgeOf?.call(post),
           controller: scrollController,
           blurExplicit: blurExplicit,
           selected: selection?.contains(post) ?? false,
@@ -84,10 +92,12 @@ class _ThumbnailCard extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.selected = false,
+    this.badge,
     required this.gridSize,
   });
 
   final (int, Post) postdata;
+  final Widget? badge;
   final AutoScrollController controller;
   final bool blurExplicit;
   final void Function()? onTap;
@@ -99,57 +109,70 @@ class _ThumbnailCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final (index, post) = postdata;
 
+    final badge = this.badge;
+    final tile = Container(
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(5)),
+      clipBehavior: Clip.hardEdge,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: _SelectionMark(
+          selected: selected,
+          post: post,
+          child: Hero(
+            tag: post.viewId,
+            flightShuttleBuilder:
+                (
+                  flightContext,
+                  animation,
+                  flightDirection,
+                  fromHeroContext,
+                  toHeroContext,
+                ) {
+                  final Hero toHero = toHeroContext.widget as Hero;
+                  final isLong = post.aspectRatio < 0.5;
+                  final isPop = flightDirection == HeroFlightDirection.pop;
+
+                  return Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: isPop && isLong ? 0.5 : post.aspectRatio,
+                        // clip incoming child to avoid overflow that might be
+                        // caused by blurExplicit enabled
+                        child: isPop
+                            ? ClipRect(child: toHero.child)
+                            : toHero.child,
+                      ),
+                    ],
+                  );
+                },
+            child: _ThumbnailImage(
+              post: post,
+              blurExplicit: blurExplicit,
+              gridSize: gridSize,
+            ),
+          ),
+        ),
+      ),
+    );
+
     return AutoScrollTag(
       key: ValueKey(post.viewId),
       controller: controller,
       index: index,
       highlightColor: context.theme.colorScheme.surfaceTint,
-      child: Container(
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(5)),
-        clipBehavior: Clip.hardEdge,
-        child: GestureDetector(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: _SelectionMark(
-            selected: selected,
-            post: post,
-            child: Hero(
-              tag: post.viewId,
-              flightShuttleBuilder:
-                  (
-                    flightContext,
-                    animation,
-                    flightDirection,
-                    fromHeroContext,
-                    toHeroContext,
-                  ) {
-                    final Hero toHero = toHeroContext.widget as Hero;
-                    final isLong = post.aspectRatio < 0.5;
-                    final isPop = flightDirection == HeroFlightDirection.pop;
-
-                    return Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        AspectRatio(
-                          aspectRatio: isPop && isLong ? 0.5 : post.aspectRatio,
-                          // clip incoming child to avoid overflow that might be
-                          // caused by blurExplicit enabled
-                          child: isPop
-                              ? ClipRect(child: toHero.child)
-                              : toHero.child,
-                        ),
-                      ],
-                    );
-                  },
-              child: _ThumbnailImage(
-                post: post,
-                blurExplicit: blurExplicit,
-                gridSize: gridSize,
-              ),
+      // outside of the picture: a badge takes its own taps and doesn't fly
+      // along when the post opens
+      child: badge == null
+          ? tile
+          : Stack(
+              fit: StackFit.passthrough,
+              children: [
+                tile,
+                Positioned(top: 6, left: 6, child: badge),
+              ],
             ),
-          ),
-        ),
-      ),
     );
   }
 }

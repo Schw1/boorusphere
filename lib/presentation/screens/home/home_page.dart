@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:async/async.dart';
 import 'package:auto_route/auto_route.dart';
@@ -164,6 +165,10 @@ class _SlidableContainer extends HookConsumerWidget {
   final double? edgeDragWidth;
   final void Function(AnimationStatus open)? onSlideStatus;
 
+  /// How far or how fast a swipe from the edge has to go to go back.
+  static const _backDistance = 100.0;
+  static const _backSpeed = 365.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final animator = useAnimationController(
@@ -172,6 +177,10 @@ class _SlidableContainer extends HookConsumerWidget {
     final tween = CurveTween(curve: Curves.easeInOutSine).animate(animator);
     final maxDrawerWidth = context.mediaQuery.size.width.clamp(0.0, 410.0) - 84;
     final canBeDragged = useState(true);
+    // iOS: how far the finger went that came in from the edge, to go back.
+    // Android has its own gesture for that.
+    final backDrag = useRef<double?>(null);
+    final downAt = useRef(Offset.infinite);
 
     final animationListener = useCallback(() {
       if (animator.isAnimating) return;
@@ -192,6 +201,9 @@ class _SlidableContainer extends HookConsumerWidget {
     }, [drawer]);
 
     return GestureDetector(
+      // where the finger came down: a fast swipe is further in once it is
+      // recognized as one
+      onHorizontalDragDown: (details) => downAt.value = details.globalPosition,
       onHorizontalDragStart: (details) {
         final dragWidth = edgeDragWidth ?? context.mediaQuery.size.width / 2;
         final dx = details.globalPosition.dx;
@@ -199,14 +211,21 @@ class _SlidableContainer extends HookConsumerWidget {
         final isClose = animator.isCompleted && dx > dragWidth;
         // ignore when gesture started on the edge to avoid conflict
         // with system back gesture
-        if (dx < 24) {
+        if (min(dx, downAt.value.dx) < 24) {
           canBeDragged.value = false;
+          backDrag.value = context.theme.platform == TargetPlatform.iOS
+              ? 0
+              : null;
           return;
         }
 
+        backDrag.value = null;
         canBeDragged.value = isOpen || isClose;
       },
       onHorizontalDragUpdate: (details) {
+        if (backDrag.value case final distance?) {
+          backDrag.value = distance + (details.primaryDelta ?? 0);
+        }
         if (!canBeDragged.value) return;
 
         final delta = details.primaryDelta;
@@ -215,6 +234,16 @@ class _SlidableContainer extends HookConsumerWidget {
         animator.value += delta / maxDrawerWidth;
       },
       onHorizontalDragEnd: (details) async {
+        final distance = backDrag.value;
+        backDrag.value = null;
+        if (distance != null) {
+          final speed = details.velocity.pixelsPerSecond.dx;
+          final wantsBack = distance > _backDistance || speed > _backSpeed;
+          if (wantsBack && (ModalRoute.canPopOf(context) ?? false)) {
+            await Navigator.maybePop(context);
+          }
+          return;
+        }
         if (animator.isCompleted || animator.isDismissed) return;
 
         if (details.velocity.pixelsPerSecond.dx.abs() >= 365) {

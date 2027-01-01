@@ -3,13 +3,14 @@ import 'dart:io';
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/booru/parser/monbooru_json_parser.dart';
+import 'package:boorusphere/data/repository/for_you_artists.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
+import 'package:boorusphere/data/repository/for_you_snapshots.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/domain/repository/imageboards_repo.dart';
 import 'package:boorusphere/presentation/provider/booru/suggestion_state.dart';
-import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
 import 'package:boorusphere/presentation/provider/monbooru_history.dart';
 import 'package:boorusphere/presentation/provider/monbooru_queue.dart';
 import 'package:boorusphere/presentation/provider/monbooru_sender.dart';
@@ -72,11 +73,6 @@ class _LibraryRepo implements ImageboardRepo {
   }
 }
 
-class _NoFavorites extends FavoritePostState {
-  @override
-  Iterable<Post> build() => const [];
-}
-
 class _NoBlockedTags extends TagsBlockerState {
   @override
   Map<int, BooruTag> build() => const {};
@@ -123,8 +119,9 @@ void main() {
 
     Future<void> pumpPage(
       WidgetTester tester,
-      List<MonbooruHistoryEntry> entries,
-    ) => pumpScreen(
+      List<MonbooruHistoryEntry> entries, {
+      MonbooruQueue? queue,
+    }) => pumpScreen(
       tester,
       const MonbooruHistoryPage(),
       overrides: [
@@ -133,6 +130,7 @@ void main() {
         settingsRepoProvider.overrideWithValue(FakeSettingsRepo()),
         monbooruHistoryStoreProvider.overrideWithValue(MonbooruHistory(box)),
         monbooruHistoryProvider.overrideWith((ref) async => entries),
+        if (queue != null) monbooruQueueProvider.overrideWithValue(queue),
       ],
     );
 
@@ -151,6 +149,46 @@ void main() {
         find.text('Posts you send to Monbooru show up here with their result.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('sends without a result can be checked and sent again', (
+      tester,
+    ) async {
+      final sent = <int>[];
+      final queue = MonbooruQueue(
+        pollInterval: const Duration(milliseconds: 1),
+        tokenOf: (_) => '',
+        sender: (post) async {
+          sent.add(post.id);
+          return const MonbooruSendResult.queued(5);
+        },
+        jobFetcher: (_) async => const MonbooruJobLookup.found(
+          MonbooruJob(id: 5, status: 'succeeded', duplicate: 1),
+        ),
+      );
+      await pumpPage(tester, [
+        MonbooruHistoryEntry(
+          post: const Post(id: 21, serverId: 'Danbooru'),
+          time: DateTime(2026, 11, 10, 12),
+          report: const MonbooruSendReport(unconfirmed: true),
+        ),
+      ], queue: queue);
+      await tester.pump();
+      await tester.tap(find.byTooltip("Check if it's in Monbooru"));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      // no Monbooru server here, and no job to ask for
+      expect(find.text('1 unclear'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Send again'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(sent, [21]);
+      expect(
+        queue.stateOf(const Post(id: 21, serverId: 'Danbooru')).isInMonbooru,
+        isTrue,
+      );
+      await tester.pump(const Duration(seconds: 10));
     });
 
     testWidgets('each send shows its post, server and outcome', (tester) async {
@@ -189,11 +227,14 @@ void main() {
 
   group('For you', () {
     late ForYouFeedback feedback;
+    late ForYouArtists artists;
 
     setUpAll(() async {
       Hive.init(Directory.systemTemp.createTempSync('for_you_page').path);
       await ForYouFeedback.openBoxes();
       feedback = ForYouFeedback.fromOpenBoxes();
+      await ForYouArtists.openBoxes();
+      artists = ForYouArtists.fromOpenBoxes();
       // set up front: writes to Hive don't finish inside a widget test
       await feedback.setTag('cat_ears', ForYouTagChoice.more);
       await feedback.setTag('glasses', ForYouTagChoice.less);
@@ -220,7 +261,10 @@ void main() {
           serverStateProvider.overrideWith(_Servers.new),
           envRepoProvider.overrideWithValue(FakeEnvRepo()),
           settingsRepoProvider.overrideWithValue(FakeSettingsRepo()),
-          favoritePostStateProvider.overrideWith(_NoFavorites.new),
+          favoritePostRepoProvider.overrideWithValue(FakeFavoritesRepo()),
+          downloadsRepoProvider.overrideWithValue(FakeDownloadsRepo()),
+          forYouArtistsStoreProvider.overrideWithValue(artists),
+          forYouSnapshotStoreProvider.overrideWithValue(ForYouSnapshots()),
           tagsBlockerStateProvider.overrideWith(_NoBlockedTags.new),
           monbooruHistoryStoreProvider.overrideWithValue(
             MonbooruHistory(history),
@@ -239,14 +283,9 @@ void main() {
         of: find.byType(BottomSheet),
         matching: find.text(text),
       );
-      expect(inSheet('More like this'), findsOneWidget);
-      expect(inSheet('cat_ears'), findsOneWidget);
-      expect(inSheet('Less of this'), findsOneWidget);
-      expect(inSheet('glasses'), findsOneWidget);
-      expect(inSheet('Never shown'), findsOneWidget);
-      expect(inSheet('scarf'), findsOneWidget);
       expect(inSheet('Learned from 1 post'), findsOneWidget);
       expect(inSheet('1 with a thumbs up'), findsOneWidget);
+      expect(inSheet('New discoveries: 20 %'), findsOneWidget);
       // further down the sheet
       Future<void> scrollTo(Finder finder) => tester.scrollUntilVisible(
         finder,
@@ -256,6 +295,13 @@ void main() {
           matching: find.byType(Scrollable),
         ),
       );
+      await scrollTo(inSheet('Never shown'));
+      expect(inSheet('More like this'), findsOneWidget);
+      expect(inSheet('cat_ears'), findsOneWidget);
+      expect(inSheet('Less of this'), findsOneWidget);
+      expect(inSheet('glasses'), findsOneWidget);
+      expect(inSheet('Never shown'), findsOneWidget);
+      expect(inSheet('scarf'), findsOneWidget);
       // in three posts with a thumbs down, in none that is liked
       await scrollTo(inSheet('muscular'));
       expect(inSheet('Often in your thumbs down'), findsOneWidget);
@@ -280,7 +326,10 @@ void main() {
           ),
           envRepoProvider.overrideWithValue(FakeEnvRepo()),
           settingsRepoProvider.overrideWithValue(FakeSettingsRepo()),
-          favoritePostStateProvider.overrideWith(_NoFavorites.new),
+          favoritePostRepoProvider.overrideWithValue(FakeFavoritesRepo()),
+          downloadsRepoProvider.overrideWithValue(FakeDownloadsRepo()),
+          forYouArtistsStoreProvider.overrideWithValue(artists),
+          forYouSnapshotStoreProvider.overrideWithValue(ForYouSnapshots()),
           tagsBlockerStateProvider.overrideWith(_NoBlockedTags.new),
           monbooruHistoryStoreProvider.overrideWithValue(
             MonbooruHistory(history),

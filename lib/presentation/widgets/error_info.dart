@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:boorusphere/data/repository/booru/entity/booru_error.dart';
+import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -24,27 +25,42 @@ class ErrorInfo extends HookWidget {
   final TextStyle? style;
   final EdgeInsets padding;
 
-  String get describeError {
+  static bool _isTimeout(Object? e) =>
+      e is TimeoutException ||
+      e is DioException &&
+          switch (e.type) {
+            DioExceptionType.connectionTimeout ||
+            DioExceptionType.sendTimeout ||
+            DioExceptionType.receiveTimeout => true,
+            _ => false,
+          };
+
+  /// [error] in words, with the host it is about if that is known.
+  static String describe(Object? error, Translations t) {
+    final texts = t.error;
     dynamic e = error;
     String? host;
-    if (e == null) {
-      return "Something went wrong and we don't know why";
-    }
-
     while (true) {
-      if (e is HandshakeException) {
-        final hostInfo = host != null ? ' to $host' : '';
-        return 'Cannot establish a secure connection$hostInfo';
+      if (_isTimeout(e)) {
+        host = e is DioException ? e.requestOptions.uri.host : host;
+        return host == null || host.isEmpty
+            ? texts.timeout
+            : texts.timeoutHost(host: host);
+      } else if (e is HandshakeException) {
+        return host == null ? texts.insecure : texts.insecureHost(host: host);
       } else if (e is HttpException || e is SocketException) {
         if (host == null && e is SocketException) {
           host = e.address?.host;
         }
-        return host != null
-            ? 'Failed to connect to $host'
-            : 'Connection failed';
-      } else if (e is TimeoutException) {
-        return 'Connection timeout';
-      } else if (e is! DioException) {
+        return host == null
+            ? texts.connection
+            : texts.connectionHost(host: host);
+      } else if (e is DioException) {
+        host = e.requestOptions.uri.host;
+        e = e.error;
+      } else if (e == null) {
+        return texts.unknown;
+      } else {
         try {
           // let's try to obtain exception message
           return e.message;
@@ -52,13 +68,11 @@ class ErrorInfo extends HookWidget {
           return '$e';
         }
       }
-      host = e.requestOptions.uri.host;
-      e = e.error;
     }
   }
 
   bool get traceable =>
-      stackTrace != null && error is! TimeoutException && error is! BooruError;
+      stackTrace != null && !_isTimeout(error) && error is! BooruError;
 
   @override
   Widget build(BuildContext context) {
@@ -74,16 +88,16 @@ class ErrorInfo extends HookWidget {
           children: [
             DefaultTextStyle(
               style: style ?? DefaultTextStyle.of(context).style,
-              child: Text(describeError, textAlign: textAlign),
+              child: Text(describe(error, context.t), textAlign: textAlign),
             ),
             if (showTrace.value && stackTrace != null)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 16, bottom: 8),
-                    child: Text('Stacktrace:'),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16, bottom: 8),
+                    child: Text(context.t.error.stacktrace),
                   ),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 128),

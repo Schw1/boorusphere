@@ -29,6 +29,14 @@ class PageState extends _$PageState {
   final _posts = <Post>[];
   final _filteredPosts = <Post>[];
   int _page = 0;
+
+  /// Counts the loads. A load that isn't the latest anymore (e.g. the list
+  /// was refreshed while the next page was on its way) drops its result.
+  int _run = 0;
+
+  /// Pages without anything to show that are skipped in one go.
+  static const maxSkippedPages = 4;
+
   final _random = Random();
 
   @override
@@ -55,10 +63,11 @@ class PageState extends _$PageState {
       ..clear()
       ..addAll(_posts.where((it) => !it.hasAnyTag(blocked)));
 
-    if (state is! DataFetchResult) return;
+    // A running load shows the lists when it is done.
+    if (state is IdleFetchResult || state is LoadingFetchResult) return;
 
-    state = FetchResult.data(
-      state.data.copyWith(
+    state = state.copyWith(
+      data: state.data.copyWith(
         posts: _posts,
         filteredPosts: List.of(_filteredPosts),
       ),
@@ -73,6 +82,7 @@ class PageState extends _$PageState {
 
   Future<void> load() async {
     if (_server == Server.empty) return;
+    final run = ++_run;
     final query = state.data.option.query;
     // Collected once per load; the getter walks the whole block list.
     final blocked = blockedTags;
@@ -84,7 +94,7 @@ class PageState extends _$PageState {
     if (query.isNotEmpty) {
       await ref.read(searchHistoryStateProvider.notifier).save(query, _server);
       // Riverpod 3: using ref/state after the provider was disposed throws.
-      if (!ref.mounted) return;
+      if (!ref.mounted || run != _run) return;
     }
 
     final settings = ref.read(serverSettingStateProvider);
@@ -118,11 +128,10 @@ class PageState extends _$PageState {
     try {
       final repo = ref.read(imageboardRepoProvider(_server));
       final firstPage = _page == 0;
-      var skipCount = 0;
       final knownIds = {for (final post in _posts) post.id};
-      while (skipCount <= 3) {
+      for (var skipped = 0; skipped < maxSkippedPages; skipped++) {
         final res = await repo.getPage(option, _page);
-        if (!ref.mounted) return;
+        if (!ref.mounted || run != _run) return;
         if (res.isEmpty) {
           state = FetchResult.error(state.data, error: BooruError.empty);
           return;
@@ -133,20 +142,20 @@ class PageState extends _$PageState {
         final displayedPosts = posts
             .where((it) => !it.hasAnyTag(blocked))
             .toList();
+        // Also the hidden ones, so they show up when a tag is unblocked.
+        _posts.addAll(posts);
         if (displayedPosts.isNotEmpty) {
-          _posts.addAll(posts);
           _filteredPosts.addAll(displayedPosts);
           state = FetchResult.data(
             state.data.copyWith(posts: _posts, filteredPosts: _filteredPosts),
           );
           if (firstPage) _markSeen(option, res);
-          break;
+          return;
         }
-
-        skipCount++;
       }
+      state = FetchResult.error(state.data, error: BooruError.nothingNew);
     } catch (err, stack) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || run != _run) return;
       state = FetchResult.error(state.data, error: err, stackTrace: stack);
     }
   }
@@ -168,6 +177,15 @@ class PageState extends _$PageState {
   Future<void> loadMore() async {
     if (state is! DataFetchResult) return;
 
-    await update((it) => it.copyWith(clear: false));
+    await _loadNext();
   }
+
+  /// Tries again after an error. After [BooruError.nothingNew] it goes on
+  /// with the pages behind the skipped ones, also for a new search.
+  Future<void> retry() => switch (state) {
+    ErrorFetchResult(error: BooruError.nothingNew) => _loadNext(),
+    _ => load(),
+  };
+
+  Future<void> _loadNext() => update((it) => it.copyWith(clear: false));
 }

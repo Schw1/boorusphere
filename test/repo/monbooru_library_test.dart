@@ -27,19 +27,17 @@ void main() {
       fetch: fetch,
       random: Random(1),
     );
-    // 300 posts in pages of 100, split over two servers: 2 pages each
+    // 600 posts in pages of 100, split over two servers: 3 pages each
     expect(asked.map((it) => (it.$1, it.$3)), [
-      ('A', 0),
-      ('A', 1),
-      ('B', 0),
-      ('B', 1),
+      for (final server in ['A', 'B'])
+        for (var n = 0; n < 3; n++) (server, n),
     ]);
     expect(asked.map((it) => it.$2).toSet(), hasLength(1));
     final option = asked.first.$2;
     expect(option.random, isTrue);
     expect(option.limit, MonbooruLibrary.pageSize);
     expect(option.searchRating, BooruRating.all);
-    expect(posts, hasLength(4));
+    expect(posts, hasLength(6));
 
     // kept: not fetched again
     asked.clear();
@@ -53,7 +51,9 @@ void main() {
 
     // other servers: a new sample
     await MonbooruLibrary.sample([_a], rating: BooruRating.all, fetch: fetch);
-    expect(asked.map((it) => (it.$1, it.$3)), [('A', 0), ('A', 1), ('A', 2)]);
+    expect(asked.map((it) => (it.$1, it.$3)), [
+      for (var n = 0; n < 6; n++) ('A', n),
+    ]);
   });
 
   test('no server reachable and no sample yet: nothing', () async {
@@ -89,5 +89,20 @@ void main() {
     expect(result, isNull);
     await tester.pump(const Duration(seconds: 2));
     expect(result, isEmpty);
+  });
+
+  testWidgets('a slow page does not cost the others', (tester) async {
+    List<Post>? result;
+    unawaited(
+      MonbooruLibrary.sample(
+        [_a],
+        rating: BooruRating.all,
+        fetch: (server, option, n) async => n == 5
+            ? await Completer<Iterable<Post>>().future
+            : [Post(id: n, serverId: server.id)],
+      ).then((it) => result = it),
+    );
+    await tester.pump(MonbooruLibrary.timeout + const Duration(seconds: 1));
+    expect(result, hasLength(5));
   });
 }

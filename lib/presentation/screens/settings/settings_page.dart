@@ -56,7 +56,11 @@ class SettingsPage extends StatelessWidget {
             ),
             _Section(
               title: Text(context.t.servers.title),
-              children: const [_LoadOriginal(), _PostLimit()],
+              children: const [
+                _LoadOriginal(),
+                _CollapseVariants(),
+                _PostLimit(),
+              ],
             ),
             _Section(
               title: Text(context.t.settings.misc),
@@ -335,6 +339,24 @@ class _LoadOriginal extends ConsumerWidget {
       onChanged: (value) => ref
           .read(contentSettingStateProvider.notifier)
           .setLoadOriginalPost(value),
+    );
+  }
+}
+
+class _CollapseVariants extends ConsumerWidget {
+  const _CollapseVariants();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return SwitchListTile(
+      title: Text(context.t.settings.collapseVariants.title),
+      subtitle: _Desc(context.t.settings.collapseVariants.desc),
+      value: ref.watch(
+        contentSettingStateProvider.select((it) => it.collapseVariants),
+      ),
+      onChanged: (value) => ref
+          .read(contentSettingStateProvider.notifier)
+          .setCollapseVariants(value),
     );
   }
 }

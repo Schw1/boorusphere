@@ -1,6 +1,7 @@
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/monbooru_queue.dart';
 import 'package:boorusphere/presentation/provider/monbooru_sender.dart';
+import 'package:boorusphere/presentation/provider/monbooru_verifier.dart';
 import 'package:flutter/widgets.dart';
 
 extension MonbooruErrorText on MonbooruError {
@@ -29,10 +30,25 @@ extension MonbooruSendReportText on MonbooruSendReport {
       MonbooruOutcome.added => t.added,
       MonbooruOutcome.duplicate => t.duplicate,
       MonbooruOutcome.skipped => t.skipped,
+      MonbooruOutcome.present => t.present,
+      MonbooruOutcome.missing => t.missing,
       MonbooruOutcome.failed =>
         jobError.isEmpty ? t.failed : t.failedWith(error: jobError),
       null => t.unconfirmed,
     };
+  }
+}
+
+extension MonbooruVerificationText on MonbooruVerification {
+  String describe(BuildContext context) {
+    final t = context.t.monbooru.check;
+    final parts = [
+      if (present > 0) t.present(n: present),
+      if (running > 0) t.running(n: running),
+      if (missing.isNotEmpty) t.missing(n: missing.length),
+      if (unclear.isNotEmpty) t.unclear(n: unclear.length),
+    ];
+    return parts.isEmpty ? t.nothing : parts.join(', ');
   }
 }
 

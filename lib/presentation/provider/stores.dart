@@ -1,5 +1,9 @@
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/data/repository/for_you_artists.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
+import 'package:boorusphere/data/repository/for_you_seen.dart';
+import 'package:boorusphere/data/repository/for_you_snapshots.dart';
+import 'package:boorusphere/data/repository/for_you_sources.dart';
 import 'package:boorusphere/data/repository/reading_progress.dart';
 import 'package:boorusphere/data/repository/saved_search.dart';
 import 'package:boorusphere/data/repository/server/server_pins.dart';
@@ -34,6 +38,22 @@ final serverPinsStoreProvider = Provider<ServerPins>(
 
 final forYouFeedbackStoreProvider = Provider<ForYouFeedback>(
   (ref) => ForYouFeedback.fromOpenBoxes(),
+);
+
+final forYouSeenStoreProvider = Provider<ForYouSeen>(
+  (ref) => ForYouSeen.fromOpenBox(),
+);
+
+final forYouSourcesStoreProvider = Provider<ForYouSources>(
+  (ref) => ForYouSources.fromOpenBox(),
+);
+
+final forYouArtistsStoreProvider = Provider<ForYouArtists>(
+  (ref) => ForYouArtists.fromOpenBoxes(),
+);
+
+final forYouSnapshotStoreProvider = Provider<ForYouSnapshots>(
+  (ref) => ForYouSnapshots.fromOpenBox(),
 );
 
 extension _RebuildOn on Ref {

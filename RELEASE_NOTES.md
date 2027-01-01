@@ -2,6 +2,32 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 
 ## New
 <!-- Changes for the next release go here, one '- ' entry each. -->
+- **For you: better picks:** the found posts are ranked by how well their tags fit what you like, without one tag taking over. What is special to your taste counts most: tags you like far more often than they come up anyway, and artists, characters and series count double. Tags that are common everywhere hardly matter.
+- **For you: no repeats:** posts the feed already showed don't come back, not even from another booru. If a load brings fewer than 20 new ones, the feed looks through more pages first, and only then fills up with known ones.
+- **For you: familiar or new:** a slider under Your feedback sets the share of posts from newly discovered tags (0 to 50 %, at first 20 %). There are never more than that while there are enough others. A tag you have liked only once or twice in a big library can be discovered too.
+- **For you: tag pairs:** up to two searches ask for two tags that often come together in what you like: a character or series with a motif, or else two motifs. They show the newest posts first; if a pair finds nothing, the first tag is searched alone, in the order you chose.
+- **For you: learns what worked:** tags whose posts in the feed you liked, favorited or sent to Monbooru come up more often.
+- **For you: bigger sample:** the feed learns from 600 posts of your Monbooru library instead of 300. If part of them takes too long to load, it goes on with the rest.
+- **More like this:** a new button at the side of every post finds similar ones: by the same artist, with the same characters, and with what is special about the picture, the most alike first. It can also look on another server.
+- **For you: your feed stays:** leaving the page or closing the app keeps the feed and the place you were at. "Previous feed" brings back the one before a refresh.
+- **For you: artists:** a new tab shows the newest posts of artists you like (two posts or more) or follow, with a number when there are new ones since your last visit, also at For you in the menu. Artists with new posts come first and have a dot. Follow an artist in the details of a post or by name, or hide one. Your choices are part of the backup.
+- **For you: learns better:** recent likes count up to twice as much as those from a year ago, and downloads count as likes now.
+- **For you: why:** the details of a post tell which tags it was found with and why it fits, each with more, less or never.
+- **Versions of a picture** (with and without text, other outfits …) are one tile with "+4" in For you, if the booru links them to each other. Tap the number to see all of them, on the tile or at the side of the opened picture. For searches, turn it on with "Group versions of a picture" in the settings.
+- **Way back:** a search opened from For you, the details of a post or another search has a back button next to the search field. On iOS, a swipe from the left edge goes back as well.
+- **Monbooru, several posts:** the selection is free again right after sending; you can go on and select the next posts while monloader is still working. A message tells the result once all of them are done.
+- **Monbooru history:** a new button checks for sends without a good result (e.g. "No result" after the app was closed) whether the picture is in Monbooru: by its md5 in Monbooru, then by asking monloader for the job. What isn't there or stays unclear can be sent again from the message; monloader skips duplicates. Opening the history checks sends without a result by itself.
+- **Fix:** paging through posts of For you goes on with the posts loaded meanwhile, instead of stopping at the end of those there when the post was opened.
+- **Fix: endless loading:** with many blocked tags, or posts that are already shown, loading could stay on the spinner forever. After four such pages in a row the app now says so and offers to keep looking. Unblocking a tag also brings back the posts that were skipped.
+- **Fix: servers that don't answer:** requests to boorus now have a time limit (10 s to connect, 20 s without an answer) instead of loading for minutes or forever. The error says which server didn't answer.
+- **Fix: refreshing while more loads:** results of the old list no longer end up in the new one.
+- **Fix: archives on Danbooru-type servers:** with "Display original content" on, posts whose original is a .zip showed "Failed to load image"; they now show the picture.
+- **Fix: big scans in the reader:** archive pages are shown at no more than 4096 px on their longest side, like other pictures, so huge ones no longer use up the memory.
+- **Backup:** if a backup can't be created (e.g. no free storage), the app says so instead of showing "Creating backup..." forever.
+- **Restore:** if a backup brings another address for a server or for monloader, the stored token and the login data in the URL suffix don't go along with it. Enter them again in the settings. "Reset to default" also deletes the tokens of the removed servers.
+- **Servers:** removing a server asks first, as its API token is deleted too.
+- **Monbooru:** sending several posts no longer waits up to 10 seconds per post for the duplicate check when Monbooru can't be reached.
+- **Translated:** error messages and the position in the post viewer are now in the app's language (so far English and German).
 
 ## In 1.5.4-ios.20
 - **For you: your say:** each tag above the feed has a button for "More like this" (comes up as often as your most common tags, even without favorites), "Less of this" (rarely searched) or "Never show it" (no longer searched, and its posts are left out of the feed; the tag blocker is not touched). In a post opened from the feed, thumbs at the side: up counts like a favorite without being one, down hides the post and its tags count less. Long-pressed posts can be marked "Not interested" too. The tune button lists everything you told the feed, to take it back. Kept in backups with the settings.

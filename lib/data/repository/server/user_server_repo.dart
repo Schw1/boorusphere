@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:boorusphere/data/repository/server/entity/server.dart';
+import 'package:boorusphere/data/repository/server/server_auth_store.dart';
 import 'package:boorusphere/data/repository/server/url_suffix_credentials.dart';
 import 'package:boorusphere/domain/repository/server_data_repo.dart';
 import 'package:boorusphere/presentation/provider/data_backup/data_backup.dart';
@@ -93,9 +94,11 @@ class UserServerRepo implements ServerRepo {
   /// A backup made without credentials must not wipe the API keys of a
   /// server that is restored on the same device: if the imported URL suffix
   /// is the current one minus its credentials, the current one is kept.
+  /// Not for another address: the keys aren't meant for that one.
   static Server _keepCredentials(Server server, Map<String, Server> previous) {
     final current = previous[server.id];
     return current != null &&
+            ServerAuthStore.isSameAddress(current, server) &&
             UrlSuffixCredentials.strip(current.urlSuffix) == server.urlSuffix
         ? server.copyWith(urlSuffix: current.urlSuffix)
         : server;

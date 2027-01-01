@@ -20,32 +20,70 @@ import 'package:boorusphere/presentation/utils/root_messenger.dart';
 import 'package:boorusphere/presentation/widgets/app_theme_builder.dart';
 import 'package:boorusphere/utils/http/overrides.dart';
 import 'package:boorusphere/utils/image_cache_cleaner.dart';
+import 'package:boorusphere/utils/logger.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
+final _log = Logger('Boorusphere');
+
+/// Loads what the app needs first, then shows it ([_App]).
 class Boorusphere extends HookConsumerWidget {
   const Boorusphere({super.key});
 
-  Future<void> initializeAsyncStates(
-    WidgetRef ref,
-    Function onCompleted,
-  ) async {
-    await ref.read(serverStateProvider.notifier).populate();
-
-    final envRepo = ref.read(envRepoProvider);
-    final appStateRepo = ref.read(appStateRepoProvider);
-    if (envRepo.appVersion.isNewerThan(appStateRepo.version)) {
-      await ref.read(appUpdaterProvider).clear();
+  Future<void> _initialize(WidgetRef ref) async {
+    // The app opens even if one of these fails, rather than staying blank:
+    // the settings (and a restore) may be what it takes to fix it.
+    try {
+      await ref.read(serverStateProvider.notifier).populate();
+    } catch (e, s) {
+      _log.e('loading the servers failed', e, s);
     }
 
-    onCompleted();
-    unawaited(ref.read(autoBackupProvider).runIfDue());
-    unawaited(ImageCacheCleaner.run());
+    try {
+      final envRepo = ref.read(envRepoProvider);
+      final appStateRepo = ref.read(appStateRepoProvider);
+      if (envRepo.appVersion.isNewerThan(appStateRepo.version)) {
+        await ref.read(appUpdaterProvider).clear();
+      }
+    } catch (e, s) {
+      _log.e('cleaning up after the update failed', e, s);
+    }
   }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final initialized = useState(false);
+
+    useEffect(() {
+      Future<void> start() async {
+        await _initialize(ref);
+        if (!context.mounted) return;
+        initialized.value = true;
+        unawaited(ref.read(autoBackupProvider).runIfDue());
+        unawaited(ImageCacheCleaner.run());
+      }
+
+      unawaited(start());
+      return null;
+    }, []);
+
+    useOnAppLifecycleStateChange((previous, current) {
+      if (current == AppLifecycleState.resumed && initialized.value) {
+        unawaited(ref.read(autoBackupProvider).runIfDue());
+      }
+    });
+
+    return initialized.value ? const _App() : const SizedBox.shrink();
+  }
+}
+
+class _App extends HookConsumerWidget {
+  const _App();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,23 +97,6 @@ class Boorusphere extends HookConsumerWidget {
     final envRepo = ref.watch(envRepoProvider);
     final cookieJar = ref.watch(cookieJarProvider);
     final router = useMemoized(AppRouter.new);
-    final initialized = useState(false);
-
-    useEffect(() {
-      initializeAsyncStates(ref, () {
-        initialized.value = true;
-      });
-    }, []);
-
-    useOnAppLifecycleStateChange((previous, current) {
-      if (current == AppLifecycleState.resumed && initialized.value) {
-        unawaited(ref.read(autoBackupProvider).runIfDue());
-      }
-    });
-
-    if (!initialized.value) {
-      return const SizedBox.shrink();
-    }
 
     useEffect(() {
       HttpOverrides.global = CustomHttpOverrides(cookieJar: cookieJar);

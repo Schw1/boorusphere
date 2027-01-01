@@ -10,11 +10,6 @@ class PhotosSaver {
 
   static final _saved = <String>{};
 
-  static bool isSupported(String path) {
-    final ext = p.extension(path).toLowerCase();
-    return _images.contains(ext) || _videos.contains(ext);
-  }
-
   /// Asks for permission to add to the Photos library. Returns true if granted.
   static Future<bool> requestAccess() async {
     try {

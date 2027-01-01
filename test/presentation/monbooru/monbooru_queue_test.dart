@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
@@ -34,6 +35,7 @@ class _SearchAdapter implements HttpClientAdapter {
 
   final Set<String> present;
   final requests = <RequestOptions>[];
+  Exception? failure;
 
   @override
   Future<ResponseBody> fetch(
@@ -42,6 +44,7 @@ class _SearchAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (failure case final error?) throw error;
     final q = options.uri.queryParameters['q'] ?? '';
     final hit = present.contains(q.replaceFirst('md5:', ''));
     return ResponseBody.fromString(
@@ -316,6 +319,25 @@ void main() {
       expect(await q.check(_post(9, md5: _md5a), [_monbooru]), isTrue);
     });
 
+    test('after the time limit the job is asked for once more', () async {
+      var polls = 0;
+      final q = MonbooruQueue(
+        // as if the app was in the background for longer than the limit
+        pollInterval: const Duration(milliseconds: 20),
+        pollTimeout: const Duration(milliseconds: 1),
+        sender: (_) async => const MonbooruSendResult.queued(7),
+        jobFetcher: (_) async {
+          polls++;
+          return MonbooruJobLookup.found(_job('succeeded', created: 1));
+        },
+        tokenOf: (_) => '',
+      );
+      final report = Completer<MonbooruSendReport>();
+      await q.send(_post(1), onReport: report.complete);
+      expect((await report.future).outcome, MonbooruOutcome.added);
+      expect(polls, 1);
+    });
+
     test('token without read scope', () async {
       final q = queue(jobs: (_) async => const MonbooruJobLookup.noReadScope());
       final report = Completer<MonbooruSendReport>();
@@ -353,6 +375,50 @@ void main() {
       expect(report.failed, 0);
     });
 
+    test('batch stops checking when Monbooru is unreachable', () async {
+      final sent = <int>[];
+      final adapter = _SearchAdapter({_md5a})
+        ..failure = const SocketException('no route');
+      final q = queue(
+        adapter: adapter,
+        sender: (post) async {
+          sent.add(post.id);
+          return const MonbooruSendResult.queued(7);
+        },
+      );
+      final report = await q.sendAll(
+        [_post(1, md5: _md5a), _post(2, md5: _md5b), _post(3, md5: _md5b)],
+        [_monbooru],
+      );
+      expect(adapter.requests, hasLength(1));
+      expect(sent, [1, 2, 3]);
+      expect(report.added, 3);
+    });
+
+    test('posts of a batch are not sent twice meanwhile', () async {
+      final sent = <int>[];
+      final gate = Completer<void>();
+      final q = queue(
+        sender: (post) async {
+          sent.add(post.id);
+          await gate.future;
+          return const MonbooruSendResult.queued(7);
+        },
+      );
+      final first = q.sendAll([_post(1), _post(2)], const []);
+      // still waiting for its turn, but taken
+      expect(q.stateOf(_post(2)).isBusy, isTrue);
+      final second = q.sendAll([_post(2), _post(3)], const []);
+      await pumpEventQueue();
+      gate.complete();
+
+      expect((await first).added, 2);
+      final report = await second;
+      expect(report.added, 1);
+      expect(report.alreadyThere, 1);
+      expect(sent, unorderedEquals([1, 2, 3]));
+    });
+
     test('batch stops when monloader is not set up', () async {
       final q = queue(
         sender: (_) async => const MonbooruSendResult.failed(
@@ -362,6 +428,10 @@ void main() {
       final report = await q.sendAll([_post(1), _post(2), _post(3)], []);
       expect(report.error?.kind, MonbooruErrorKind.notConfigured);
       expect(report.failed, 3);
+      // none is left as being sent
+      for (final id in [1, 2, 3]) {
+        expect(q.stateOf(_post(id)).status, MonbooruPostStatus.failed);
+      }
     });
   });
 

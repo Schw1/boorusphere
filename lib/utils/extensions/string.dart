@@ -2,8 +2,11 @@ import 'package:mime/mime.dart';
 import 'package:path/path.dart';
 
 extension StringExt on String {
+  /// Of files whose extension says nothing, or that have none.
+  static const unknownMimeType = 'application/octet-stream';
+
   String get mimeType {
-    return lookupMimeType(fileName) ?? 'application/octet-stream';
+    return lookupMimeType(fileName) ?? unknownMimeType;
   }
 
   /// File name of a URL. Some APIs (e.g. Monbooru) serve media from paths

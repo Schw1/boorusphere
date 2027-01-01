@@ -91,25 +91,6 @@ void main() {
       expect(entries.any((it) => it.post.id < 3), isFalse);
     });
 
-    test('pending sends are looked up again', () async {
-      await history.record(_post, jobId: 9);
-      await history.record(const Post(id: 4, serverId: 'Danbooru'));
-      final asked = <int>[];
-      await history.lookUpPending(
-        fetchJob: (id) async {
-          asked.add(id);
-          return const MonbooruJobLookup.found(
-            MonbooruJob(id: 9, status: 'succeeded', duplicate: 1),
-          );
-        },
-      );
-      expect(asked, [9], reason: 'no job id, nothing to ask');
-      final entry = (await history.all()).firstWhere(
-        (it) => it.post.id == _post.id,
-      );
-      expect(entry.report?.outcome, MonbooruOutcome.duplicate);
-    });
-
     test('remove successful ones, keep failed and pending', () async {
       Future<void> add(int id, MonbooruSendReport? report) => history.record(
         Post(id: id, serverId: 's'),

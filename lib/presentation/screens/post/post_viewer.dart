@@ -1,11 +1,12 @@
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/fullscreen_state.dart';
 import 'package:boorusphere/presentation/provider/settings/content_setting_state.dart';
 import 'package:boorusphere/presentation/routes/slide_page_route.dart';
-import 'package:boorusphere/presentation/screens/for_you/for_you_rating.dart';
 import 'package:boorusphere/presentation/screens/post/hooks/precache_posts.dart';
 import 'package:boorusphere/presentation/screens/post/post_archive.dart';
 import 'package:boorusphere/presentation/screens/post/post_image.dart';
+import 'package:boorusphere/presentation/screens/post/post_side_buttons.dart';
 import 'package:boorusphere/presentation/screens/post/post_toolbox.dart';
 import 'package:boorusphere/presentation/screens/post/post_unknown.dart';
 import 'package:boorusphere/presentation/screens/post/post_video.dart';
@@ -24,15 +25,25 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 class PostViewer extends HookConsumerWidget {
-  const PostViewer({super.key, required this.initial, required this.posts});
+  const PostViewer({
+    super.key,
+    required this.initial,
+    required this.posts,
+    this.ofTimeline = true,
+  });
 
   final int initial;
   final Iterable<Post> posts;
+
+  /// Whether [posts] are those of the timeline below: then it scrolls
+  /// along, and loads more at the end.
+  final bool ofTimeline;
 
   static void open(
     BuildContext context, {
     required int index,
     required Iterable<Post> posts,
+    bool ofTimeline = true,
   }) {
     context.navigator.push(
       SlidePageRoute(
@@ -41,7 +52,11 @@ class PostViewer extends HookConsumerWidget {
         builder: (_) {
           return UncontrolledProviderScope(
             container: ProviderScope.containerOf(context),
-            child: PostViewer(initial: index, posts: posts),
+            child: PostViewer(
+              initial: index,
+              posts: posts,
+              ofTimeline: ofTimeline,
+            ),
           );
         },
       ),
@@ -57,14 +72,28 @@ class PostViewer extends HookConsumerWidget {
       initialPage: currentPage.value,
     );
     final fullscreen = ref.watch(fullscreenStateProvider);
-    final rating = ref.watch(forYouRatingProvider);
+
+    // A timeline that puts versions together gives a new list whenever it
+    // loads more. What is shown stays, even if the timeline drops it (after
+    // a thumbs down): otherwise the page would change under the user.
+    final variants = useValueListenable(timelineController.variants);
+    final grown = useRef<List<Post>?>(null);
+    if (ofTimeline && variants.isNotEmpty) {
+      final shown = grown.value ??= this.posts.toList();
+      final known = {for (final it in shown) it.viewId};
+      shown.addAll([
+        for (final it in variants.values)
+          if (!known.contains(it.post.viewId)) it.post,
+      ]);
+    }
+    final posts = grown.value ?? this.posts;
 
     final post = posts.isEmpty
         ? Post.empty
         : posts.elementAt(currentPage.value);
     final showAppbar = useState(true);
     final isLoadingMore = useState(false);
-    final loadMore = timelineController.onLoadMore;
+    final loadMore = ofTimeline ? timelineController.onLoadMore : null;
     final loadOriginal = ref.watch(
       contentSettingStateProvider.select((it) => it.loadOriginal),
     );
@@ -75,7 +104,9 @@ class PostViewer extends HookConsumerWidget {
     }, [fullscreen]);
 
     useEffect(() {
-      Future(() => timelineController.scrollTo(currentPage.value));
+      if (ofTimeline) {
+        Future(() => timelineController.scrollTo(currentPage.value));
+      }
       WakelockPlus.enable();
       return WakelockPlus.disable;
     }, []);
@@ -83,7 +114,7 @@ class PostViewer extends HookConsumerWidget {
     return PopScope(
       canPop: true,
       onPopInvokedWithResult: (didPop, _) async {
-        ref.watch(fullscreenStateProvider.notifier).reset();
+        ref.read(fullscreenStateProvider.notifier).reset();
         context.scaffoldMessenger.removeCurrentSnackBar();
       },
       child: Scaffold(
@@ -100,7 +131,7 @@ class PostViewer extends HookConsumerWidget {
                       currentPage.value = index;
                     }
                   });
-                  timelineController.scrollTo(index);
+                  if (ofTimeline) timelineController.scrollTo(index);
                   context.scaffoldMessenger.hideCurrentSnackBar();
                   if (loadMore == null) return;
 
@@ -151,13 +182,17 @@ class PostViewer extends HookConsumerWidget {
                   child: _PostAppBar(
                     subtitle: post.describeTags,
                     title: isLoadingMore.value
-                        ? '#${currentPage.value + 1} of (loading...)'
-                        : '#${currentPage.value + 1} of ${posts.length}',
+                        ? context.t.postViewer.positionLoading(
+                            current: currentPage.value + 1,
+                          )
+                        : context.t.postViewer.position(
+                            current: currentPage.value + 1,
+                            total: posts.length,
+                          ),
                   ),
                 ),
               ),
-              // from "For you": thumbs at the side, the toolbar has no room
-              if (rating && posts.isNotEmpty)
+              if (posts.isNotEmpty)
                 Positioned(
                   top: 0,
                   bottom: 0,
@@ -166,7 +201,7 @@ class PostViewer extends HookConsumerWidget {
                     child: SlideFadeVisibility(
                       direction: HidingDirection.toEnd,
                       visible: !fullscreen,
-                      child: ForYouRating(post: post),
+                      child: PostSideButtons(post: post),
                     ),
                   ),
                 ),
