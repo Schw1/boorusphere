@@ -119,8 +119,9 @@ void main() {
 
     Future<void> pumpPage(
       WidgetTester tester,
-      List<MonbooruHistoryEntry> entries,
-    ) => pumpScreen(
+      List<MonbooruHistoryEntry> entries, {
+      MonbooruQueue? queue,
+    }) => pumpScreen(
       tester,
       const MonbooruHistoryPage(),
       overrides: [
@@ -129,6 +130,7 @@ void main() {
         settingsRepoProvider.overrideWithValue(FakeSettingsRepo()),
         monbooruHistoryStoreProvider.overrideWithValue(MonbooruHistory(box)),
         monbooruHistoryProvider.overrideWith((ref) async => entries),
+        if (queue != null) monbooruQueueProvider.overrideWithValue(queue),
       ],
     );
 
@@ -147,6 +149,46 @@ void main() {
         find.text('Posts you send to Monbooru show up here with their result.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('sends without a result can be checked and sent again', (
+      tester,
+    ) async {
+      final sent = <int>[];
+      final queue = MonbooruQueue(
+        pollInterval: const Duration(milliseconds: 1),
+        tokenOf: (_) => '',
+        sender: (post) async {
+          sent.add(post.id);
+          return const MonbooruSendResult.queued(5);
+        },
+        jobFetcher: (_) async => const MonbooruJobLookup.found(
+          MonbooruJob(id: 5, status: 'succeeded', duplicate: 1),
+        ),
+      );
+      await pumpPage(tester, [
+        MonbooruHistoryEntry(
+          post: const Post(id: 21, serverId: 'Danbooru'),
+          time: DateTime(2026, 11, 10, 12),
+          report: const MonbooruSendReport(unconfirmed: true),
+        ),
+      ], queue: queue);
+      await tester.pump();
+      await tester.tap(find.byTooltip("Check if it's in Monbooru"));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      // no Monbooru server here, and no job to ask for
+      expect(find.text('1 unclear'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Send again'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(sent, [21]);
+      expect(
+        queue.stateOf(const Post(id: 21, serverId: 'Danbooru')).isInMonbooru,
+        isTrue,
+      );
+      await tester.pump(const Duration(seconds: 10));
     });
 
     testWidgets('each send shows its post, server and outcome', (tester) async {

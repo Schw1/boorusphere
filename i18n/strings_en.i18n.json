@@ -319,7 +319,9 @@
       "skipped": "monloader skipped the post",
       "failed": "monloader couldn't add the post",
       "failed_with": "monloader couldn't add the post: ${error}",
-      "unconfirmed": "Sent to monloader. No result to show (the token needs read scope, or the job is still running)."
+      "unconfirmed": "Sent to monloader. No result to show (the token needs read scope, or the job is still running).",
+      "present": "In Monbooru",
+      "missing": "Not found in Monbooru"
     },
     "batch": {
       "started": {
@@ -351,7 +353,15 @@
       "resend": "Send again",
       "clear": "Clear history",
       "clear_hint": "Only this list is cleared, nothing is removed from Monbooru.",
-      "remove_successful": "Remove successful"
+      "remove_successful": "Remove successful",
+      "check": "Check if it's in Monbooru"
+    },
+    "check": {
+      "present": "${n} in Monbooru",
+      "running": "${n} still in the queue",
+      "missing": "${n} not in Monbooru",
+      "unclear": "${n} unclear",
+      "nothing": "Nothing left to check"
     }
   },
   "random_order": {

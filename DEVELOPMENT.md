@@ -81,7 +81,7 @@ Set the address and an API token with **write** scope under Settings → "Monboo
 
 ### Result after sending
 
-monloader answers with a job id. The app polls `GET /api/v1/queue/{id}` every 2 s (for up to 3 minutes, also after leaving the viewer) and shows the outcome: added, already in Monbooru, skipped, or failed with monloader's reason. Without read scope or when the job takes longer, it says that no result can be shown.
+monloader answers with a job id. The app polls `GET /api/v1/queue/{id}` every 2 s (for up to 3 minutes, also after leaving the viewer) and shows the outcome: added, already in Monbooru, skipped, or failed with monloader's reason. Without read scope or when the job takes longer, it says that no result can be shown. The Monbooru history finds out later (`MonbooruVerifier`): it searches Monbooru for the md5, then asks monloader for the job. By itself when opened, for sends without a result; with the button also for failed ones.
 
 ### Duplicates
 

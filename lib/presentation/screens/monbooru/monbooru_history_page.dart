@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/booru/post_headers_factory.dart';
 import 'package:boorusphere/presentation/provider/monbooru_history.dart';
+import 'package:boorusphere/presentation/provider/monbooru_verifier.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/settings/content_setting_state.dart';
 import 'package:boorusphere/presentation/provider/stores.dart';
@@ -23,8 +25,9 @@ import 'package:intl/intl.dart';
 import 'package:scroll_to_index/scroll_to_index.dart';
 
 /// Posts sent to Monbooru on this device, newest first, with their result.
-/// Failed ones can be sent again; sends without a result yet are asked
-/// for again when the page opens (or pulled down).
+/// Sends without a good result are checked again when the page opens, with
+/// the button or by pulling down ([MonbooruVerifier]), and can be sent
+/// again.
 @RoutePage()
 class MonbooruHistoryPage extends HookConsumerWidget {
   const MonbooruHistoryPage({super.key, this.session});
@@ -41,8 +44,35 @@ class MonbooruHistoryPage extends HookConsumerWidget {
         .toList();
     final scrollController = useMemoized(AutoScrollController.new);
     useEffect(() => scrollController.dispose, [scrollController]);
+    final verifier = ref.watch(monbooruVerifierProvider);
+    final checking = useState(false);
+    // whether sends are under way or done changes what can be checked
+    ref.watch(monbooruStatesProvider);
+
+    /// Checks [entries]; if the user [asked], tells them what came of it.
+    Future<void> check(
+      Iterable<MonbooruHistoryEntry> entries, {
+      bool asked = true,
+    }) async {
+      if (checking.value) return;
+      checking.value = true;
+      try {
+        final result = await verifier.verify(entries, asked: asked);
+        if (asked && context.mounted) _showResult(context, ref, result);
+      } finally {
+        if (context.mounted) checking.value = false;
+      }
+    }
+
     useEffect(() {
-      ref.read(monbooruHistoryStoreProvider).lookUpPending();
+      unawaited(
+        Future.microtask(() async {
+          final store = ref.read(monbooruHistoryStoreProvider);
+          // failed ones stay as they are unless the user wants to know
+          final open = (await store.all()).where((it) => !it.isFailed);
+          if (context.mounted) await check(open, asked: false);
+        }),
+      );
       return null;
     }, []);
     final t = context.t.monbooru.history;
@@ -60,6 +90,20 @@ class MonbooruHistoryPage extends HookConsumerWidget {
         appBar: AppBar(
           title: Text(t.title),
           actions: [
+            if (checking.value)
+              const Padding(
+                padding: EdgeInsets.all(14),
+                child: SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else if (list.any(verifier.isOpen))
+              IconButton(
+                tooltip: t.check,
+                icon: const Icon(Icons.fact_check_outlined),
+                onPressed: () => check(list),
+              ),
             if (list.any((it) => it.isSuccess))
               IconButton(
                 tooltip: t.removeSuccessful,
@@ -77,7 +121,7 @@ class MonbooruHistoryPage extends HookConsumerWidget {
           ],
         ),
         body: RefreshIndicator(
-          onRefresh: ref.read(monbooruHistoryStoreProvider).lookUpPending,
+          onRefresh: () => check(list),
           child: list.isEmpty
               ? ListView(
                   children: [
@@ -118,6 +162,9 @@ class MonbooruHistoryPage extends HookConsumerWidget {
                       },
                       child: _Tile(
                         entry: list[index],
+                        onCheck: verifier.isOpen(list[index])
+                            ? () => check([list[index]])
+                            : null,
                         onTap: () => PostViewer.open(
                           context,
                           index: index,
@@ -130,6 +177,39 @@ class MonbooruHistoryPage extends HookConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Tells what came of a check, with a button to send again what isn't in
+  /// Monbooru for sure.
+  static void _showResult(
+    BuildContext context,
+    WidgetRef ref,
+    MonbooruVerification result,
+  ) {
+    final queue = ref.read(monbooruQueueProvider);
+    final servers = ref.read(serverStateProvider);
+    final toResend = [for (final it in result.toResend) it.post];
+    Future<void> resend() async {
+      final report = await queue.sendAll(toResend, servers);
+      showRootSnackBar(report.describe, duration: const Duration(seconds: 6));
+    }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(result.describe(context)),
+          duration: const Duration(seconds: 8),
+          // one with a button would stay until it is tapped
+          persist: false,
+          action: toResend.isEmpty
+              ? null
+              : SnackBarAction(
+                  label: context.t.monbooru.history.resend,
+                  onPressed: () => unawaited(resend()),
+                ),
+        ),
+      );
   }
 
   Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {
@@ -156,10 +236,17 @@ class MonbooruHistoryPage extends HookConsumerWidget {
 }
 
 class _Tile extends ConsumerWidget {
-  const _Tile({required this.entry, required this.onTap});
+  const _Tile({
+    required this.entry,
+    required this.onTap,
+    required this.onCheck,
+  });
 
   final MonbooruHistoryEntry entry;
   final VoidCallback onTap;
+
+  /// Checks whether the post is in Monbooru; null if that is known.
+  final VoidCallback? onCheck;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -227,9 +314,11 @@ class _Tile extends ConsumerWidget {
           PopupMenuButton<_Action>(
             onSelected: (action) => _onAction(context, ref, action),
             itemBuilder: (context) => [
+              if (onCheck != null)
+                PopupMenuItem(value: _Action.check, child: Text(t.check)),
               PopupMenuItem(
                 value: _Action.resend,
-                enabled: !busy && !entry.isPending,
+                enabled: !busy,
                 child: Text(t.resend),
               ),
               PopupMenuItem(
@@ -249,6 +338,8 @@ class _Tile extends ConsumerWidget {
     _Action action,
   ) async {
     switch (action) {
+      case _Action.check:
+        onCheck?.call();
       case _Action.resend:
         final messenger = ScaffoldMessenger.of(context);
         final sent = context.t.monbooru.sent;
@@ -273,4 +364,4 @@ class _Tile extends ConsumerWidget {
   }
 }
 
-enum _Action { resend, remove }
+enum _Action { check, resend, remove }

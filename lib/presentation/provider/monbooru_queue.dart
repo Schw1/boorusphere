@@ -73,7 +73,7 @@ class MonbooruSendReport {
   final bool unconfirmed;
 
   /// Sending failed, or monloader could not add the post.
-  bool get isFailure => error != null || outcome == MonbooruOutcome.failed;
+  bool get isFailure => error != null || (outcome?.isFailure ?? false);
 }
 
 /// Summary of a batch send.
@@ -111,11 +111,11 @@ typedef MonbooruRecorder =
       bool isResult,
     });
 
-/// Answer of the duplicate check: whether the post was [found] (null: can't
+/// Whether a post is in Monbooru: whether the post was [found] (null: can't
 /// be told), and whether that is because Monbooru couldn't be reached.
-typedef _Lookup = ({bool? found, bool unreachable});
+typedef MonbooruPresence = ({bool? found, bool unreachable});
 
-const _Lookup _unknown = (found: null, unreachable: false);
+const MonbooruPresence _unknown = (found: null, unreachable: false);
 
 /// Sends posts to monloader, follows the jobs and checks for duplicates.
 ///
@@ -160,7 +160,7 @@ class MonbooruQueue {
   /// misses are re-checked after a while because they may be added later.
   final Map<String, bool> _present = {};
   final Map<String, DateTime> _missCheckedAt = {};
-  final Map<String, Future<_Lookup>> _checking = {};
+  final Map<String, Future<MonbooruPresence>> _checking = {};
 
   static const _missTtl = Duration(minutes: 10);
 
@@ -188,7 +188,18 @@ class MonbooruQueue {
   Future<bool?> check(Post post, Iterable<Server> servers) async =>
       (await _check(post, servers)).found;
 
-  Future<_Lookup> _check(Post post, Iterable<Server> servers) async {
+  /// Like [check], but asks again even if it was asked lately, and tells
+  /// when Monbooru can't be reached.
+  Future<MonbooruPresence> checkNow(Post post, Iterable<Server> servers) async {
+    _missCheckedAt.remove(post.fileMd5);
+    final presence = await _check(post, servers);
+    if (presence.found ?? false) {
+      _set(post, const MonbooruPostState(MonbooruPostStatus.present));
+    }
+    return presence;
+  }
+
+  Future<MonbooruPresence> _check(Post post, Iterable<Server> servers) async {
     final md5 = post.fileMd5;
     if (md5.isEmpty) return _unknown;
     if (_present[md5] ?? false) {
@@ -220,7 +231,7 @@ class MonbooruQueue {
     }
   }
 
-  Future<_Lookup> _query(Server server, String md5) async {
+  Future<MonbooruPresence> _query(Server server, String md5) async {
     final api = server.apiBase;
     final gallery = MonbooruJsonParser.galleryOf(server);
     final url = '$api/api/v1/images/search';
@@ -296,8 +307,12 @@ class MonbooruQueue {
     }
     final deadline = DateTime.now().add(_pollTimeout);
     var errors = 0;
-    while (DateTime.now().isBefore(deadline)) {
+    var last = false;
+    while (!last) {
       await Future<void>.delayed(_pollInterval);
+      // Time also passes while the app is in the background: ask once more
+      // after that, the job is probably done by then.
+      last = !DateTime.now().isBefore(deadline);
       final lookup = await _fetchJob(jobId);
       if (lookup.noRead) {
         _set(post, const MonbooruPostState(MonbooruPostStatus.done));

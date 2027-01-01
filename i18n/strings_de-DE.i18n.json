@@ -317,7 +317,9 @@
       "skipped": "monloader hat den Post übersprungen",
       "failed": "monloader konnte den Post nicht hinzufügen",
       "failed_with": "monloader konnte den Post nicht hinzufügen: ${error}",
-      "unconfirmed": "An monloader gesendet. Kein Ergebnis verfügbar (der Token braucht Leserecht, oder der Auftrag läuft noch)."
+      "unconfirmed": "An monloader gesendet. Kein Ergebnis verfügbar (der Token braucht Leserecht, oder der Auftrag läuft noch).",
+      "present": "In Monbooru",
+      "missing": "Nicht in Monbooru gefunden"
     },
     "batch": {
       "started": {
@@ -349,7 +351,15 @@
       "resend": "Erneut senden",
       "clear": "Verlauf leeren",
       "clear_hint": "Nur diese Liste wird geleert, aus Monbooru wird nichts entfernt.",
-      "remove_successful": "Erfolgreiche entfernen"
+      "remove_successful": "Erfolgreiche entfernen",
+      "check": "Prüfen, ob es in Monbooru ist"
+    },
+    "check": {
+      "present": "${n} in Monbooru",
+      "running": "${n} noch in der Warteschlange",
+      "missing": "${n} nicht in Monbooru",
+      "unclear": "${n} unklar",
+      "nothing": "Nichts mehr zu prüfen"
     }
   },
   "random_order": {

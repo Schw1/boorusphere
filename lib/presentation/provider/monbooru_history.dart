@@ -174,28 +174,6 @@ class MonbooruHistory {
     }
   }
 
-  /// Asks monloader again for the result of sends that have none yet.
-  Future<void> lookUpPending({
-    Future<MonbooruJobLookup> Function(int id)? fetchJob,
-  }) async {
-    final fetch = fetchJob ?? MonbooruSender.fetchJob;
-    for (final entry in await all()) {
-      if (!entry.canLookUp) continue;
-      final lookup = await fetch(entry.jobId);
-      final job = lookup.job;
-      // The token can't read jobs at all, or monloader can't be reached:
-      // the others would fail the same, each after its time limit.
-      if (lookup.noRead || lookup.unreachable) return;
-      if (job == null || !job.isFinished) continue;
-      await record(
-        entry.post,
-        report: MonbooruSendReport(outcome: job.outcome, jobError: job.error),
-        jobId: entry.jobId,
-        isResult: true,
-      );
-    }
-  }
-
   Future<void> remove(Post post) async {
     await _history.delete(post.viewId);
     changes.value++;

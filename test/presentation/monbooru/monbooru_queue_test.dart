@@ -319,6 +319,25 @@ void main() {
       expect(await q.check(_post(9, md5: _md5a), [_monbooru]), isTrue);
     });
 
+    test('after the time limit the job is asked for once more', () async {
+      var polls = 0;
+      final q = MonbooruQueue(
+        // as if the app was in the background for longer than the limit
+        pollInterval: const Duration(milliseconds: 20),
+        pollTimeout: const Duration(milliseconds: 1),
+        sender: (_) async => const MonbooruSendResult.queued(7),
+        jobFetcher: (_) async {
+          polls++;
+          return MonbooruJobLookup.found(_job('succeeded', created: 1));
+        },
+        tokenOf: (_) => '',
+      );
+      final report = Completer<MonbooruSendReport>();
+      await q.send(_post(1), onReport: report.complete);
+      expect((await report.future).outcome, MonbooruOutcome.added);
+      expect(polls, 1);
+    });
+
     test('token without read scope', () async {
       final q = queue(jobs: (_) async => const MonbooruJobLookup.noReadScope());
       final report = Completer<MonbooruSendReport>();

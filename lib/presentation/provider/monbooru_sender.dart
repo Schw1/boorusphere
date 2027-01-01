@@ -382,10 +382,19 @@ enum MonbooruOutcome {
   added,
   duplicate,
   skipped,
-  failed;
+  failed,
+
+  /// No result from the job, but the file was found in Monbooru later on.
+  present,
+
+  /// The same, but it isn't there.
+  missing;
 
   /// The file is in Monbooru now: added, or it was there already.
-  bool get isInMonbooru => this == added || this == duplicate;
+  bool get isInMonbooru =>
+      this == added || this == duplicate || this == present;
+
+  bool get isFailure => this == failed || this == missing;
 }
 
 /// A monloader job (`GET /api/v1/queue/{id}`).
