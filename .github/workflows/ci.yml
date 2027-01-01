@@ -56,8 +56,8 @@ jobs:
         run: flutter test
 
   android:
-    # The fork ships iOS only, but keeps the upstream Android build working
-    # (a Gradle/AGP mismatch went unnoticed before).
+    # Releases ship Android APKs too: a Gradle/AGP mismatch shows up here,
+    # not only in the release build.
     name: Android build (debug)
     runs-on: ubuntu-latest
     timeout-minutes: 40

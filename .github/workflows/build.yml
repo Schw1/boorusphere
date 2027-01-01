@@ -13,8 +13,10 @@ on:
     tags: ['v*-ios*']
 
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # Releases are in a group of their own and never cancelled, so that a push
+  # to main doesn't stop a release that is being built.
+  group: build-${{ github.ref }}-${{ inputs.release_tag }}
+  cancel-in-progress: ${{ !inputs.release_tag && !startsWith(github.ref, 'refs/tags/') }}
 
 # Read-only by default; only the release job can write (create the release).
 permissions:

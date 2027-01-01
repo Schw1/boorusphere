@@ -8,6 +8,16 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 - **For you: tag pairs:** up to two searches ask for two tags that often come together in what you like: a character or series with a motif, or else two motifs. They show the newest posts first; if a pair finds nothing, the first tag is searched alone, in the order you chose.
 - **For you: learns what worked:** tags whose posts in the feed you liked, favorited or sent to Monbooru come up more often.
 - **For you: bigger sample:** the feed learns from 600 posts of your Monbooru library instead of 300. If part of them takes too long to load, it goes on with the rest.
+- **Fix: endless loading:** with many blocked tags, or posts that are already shown, loading could stay on the spinner forever. After four such pages in a row the app now says so and offers to keep looking. Unblocking a tag also brings back the posts that were skipped.
+- **Fix: servers that don't answer:** requests to boorus now have a time limit (10 s to connect, 20 s without an answer) instead of loading for minutes or forever. The error says which server didn't answer.
+- **Fix: refreshing while more loads:** results of the old list no longer end up in the new one.
+- **Fix: archives on Danbooru-type servers:** with "Display original content" on, posts whose original is a .zip showed "Failed to load image"; they now show the picture.
+- **Fix: big scans in the reader:** archive pages are shown at no more than 4096 px on their longest side, like other pictures, so huge ones no longer use up the memory.
+- **Backup:** if a backup can't be created (e.g. no free storage), the app says so instead of showing "Creating backup..." forever.
+- **Restore:** if a backup brings another address for a server or for monloader, the stored token and the login data in the URL suffix don't go along with it. Enter them again in the settings. "Reset to default" also deletes the tokens of the removed servers.
+- **Servers:** removing a server asks first, as its API token is deleted too.
+- **Monbooru:** sending several posts no longer waits up to 10 seconds per post for the duplicate check when Monbooru can't be reached.
+- **Translated:** error messages and the position in the post viewer are now in the app's language (so far English and German).
 
 ## In 1.5.4-ios.20
 - **For you: your say:** each tag above the feed has a button for "More like this" (comes up as often as your most common tags, even without favorites), "Less of this" (rarely searched) or "Never show it" (no longer searched, and its posts are left out of the feed; the tag blocker is not touched). In a post opened from the feed, thumbs at the side: up counts like a favorite without being one, down hides the post and its tags count less. Long-pressed posts can be marked "Not interested" too. The tune button lists everything you told the feed, to take it back. Kept in backups with the settings.

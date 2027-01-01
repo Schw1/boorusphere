@@ -1,4 +1,5 @@
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/fullscreen_state.dart';
 import 'package:boorusphere/presentation/provider/settings/content_setting_state.dart';
 import 'package:boorusphere/presentation/routes/slide_page_route.dart';
@@ -83,7 +84,7 @@ class PostViewer extends HookConsumerWidget {
     return PopScope(
       canPop: true,
       onPopInvokedWithResult: (didPop, _) async {
-        ref.watch(fullscreenStateProvider.notifier).reset();
+        ref.read(fullscreenStateProvider.notifier).reset();
         context.scaffoldMessenger.removeCurrentSnackBar();
       },
       child: Scaffold(
@@ -151,8 +152,13 @@ class PostViewer extends HookConsumerWidget {
                   child: _PostAppBar(
                     subtitle: post.describeTags,
                     title: isLoadingMore.value
-                        ? '#${currentPage.value + 1} of (loading...)'
-                        : '#${currentPage.value + 1} of ${posts.length}',
+                        ? context.t.postViewer.positionLoading(
+                            current: currentPage.value + 1,
+                          )
+                        : context.t.postViewer.position(
+                            current: currentPage.value + 1,
+                            total: posts.length,
+                          ),
                   ),
                 ),
               ),
