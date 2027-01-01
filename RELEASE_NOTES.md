@@ -2,6 +2,7 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 
 ## New
 <!-- Changes for the next release go here, one '- ' entry each. -->
+- **Fix: random on Danbooru:** searches with many posts ended with HTTP 500 when "random" was on. Danbooru is now asked to draw some random posts instead of sorting everything it found; scrolling on draws the next ones. This also helps For you and "More like this".
 
 ## In 1.5.4-ios.21
 - **For you: better picks:** the found posts are ranked by how well their tags fit what you like, without one tag taking over. What is special to your taste counts most: tags you like far more often than they come up anyway, and artists, characters and series count double. Tags that are common everywhere hardly matter.

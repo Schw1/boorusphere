@@ -162,6 +162,23 @@ void main() {
       expect(all(), [3, 2, 1]);
     });
 
+    test('random draws go on, each with what is not there yet', () async {
+      // Danbooru: every page is another draw, and some come up again
+      repo.pages = [
+        [_post(5), _post(2)],
+        [_post(2), _post(7)],
+        [_post(5), _post(7)],
+        [_post(9), _post(2)],
+      ];
+      await search('cat');
+      await notifier().loadMore();
+      expect(shown(), [5, 2, 7]);
+      // a draw without anything new is skipped
+      await notifier().loadMore();
+      expect(shown(), [5, 2, 7, 9]);
+      expect(state(), isA<DataFetchResult>());
+    });
+
     test('the same post with changed data is still a duplicate', () async {
       repo.pages = [
         [_post(2)],
