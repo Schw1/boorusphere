@@ -239,6 +239,10 @@
       "title": "Save to Photos",
       "desc": "Also add downloaded images and videos to the Photos app. WebM videos are not supported by Photos and stay in Files.",
       "no_access": "No access to Photos. Allow it in iOS Settings → Boorusphere."
+    },
+    "collapse_variants": {
+      "title": "Group versions of a picture",
+      "desc": "Show versions of a picture that the booru links to each other as one in searches, with their number. \"For you\" always does."
     }
   },
   "data_backup": {
@@ -429,7 +433,7 @@
     "unfamiliar": "New",
     "title": "For you",
     "refresh": "Other tags",
-    "no_interests": "Favorite a few posts, send some to Monbooru or add your Monbooru as a server: the feed learns what you like from their tags.",
+    "no_interests": "Favorite or download a few posts, send some to Monbooru or add your Monbooru as a server: the feed learns what you like from their tags.",
     "nothing_found": "Nothing found for the picked tags. Pull down or tap refresh for other ones.",
     "servers": "Servers",
     "all_servers": "All servers",
@@ -477,6 +481,30 @@
     "suspect_count": {
       "one": "In ${n} post marked as not interesting",
       "other": "In ${n} posts marked as not interesting"
+    },
+    "previous": "Previous feed",
+    "learned_downloads": {
+      "one": "${n} download",
+      "other": "${n} downloads"
+    },
+    "why": {
+      "title": "Why it is in \"For you\"",
+      "found_with": "Found with",
+      "fits": "Fits because of"
+    },
+    "artists": {
+      "title": "Artists",
+      "new_count": "New posts: ${n}",
+      "new": "New",
+      "empty": "No artists yet. They show up here by themselves when you like several of their posts, or follow one: with the button above or in the details of a post.",
+      "nothing_found": "Nothing found of your artists on this server.",
+      "manage": "Your artists",
+      "follow": "Follow",
+      "unfollow": "Unfollow",
+      "following": "Following",
+      "hide": "Don't show here",
+      "hidden": "Hidden",
+      "add_hint": "Artist tag, e.g. from the details of a post"
     }
   },
   "relations": {
@@ -504,5 +532,12 @@
   "post_viewer": {
     "position": "#${current} of ${total}",
     "position_loading": "#${current} (loading…)"
+  },
+  "similar": {
+    "title": "More like this",
+    "nothing_found": "Nothing similar found on this server."
+  },
+  "variants": {
+    "more": "Show all versions"
   }
 }

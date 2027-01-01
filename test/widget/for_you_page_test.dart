@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/booru/parser/nhentai_json_parser.dart';
+import 'package:boorusphere/data/repository/for_you_artists.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/for_you_seen.dart';
+import 'package:boorusphere/data/repository/for_you_snapshots.dart';
 import 'package:boorusphere/data/repository/for_you_sources.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/data/repository/setting/entity/setting.dart';
@@ -12,7 +14,6 @@ import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/domain/repository/imageboards_repo.dart';
 import 'package:boorusphere/presentation/provider/booru/suggestion_state.dart';
-import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
 import 'package:boorusphere/presentation/provider/monbooru_history.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/stores.dart';
@@ -42,15 +43,6 @@ class _Servers extends ServerState {
 
   @override
   Iterable<Server> build() => [server];
-}
-
-class _Favorites extends FavoritePostState {
-  _Favorites(this.posts);
-
-  final List<Post> posts;
-
-  @override
-  Iterable<Post> build() => posts;
 }
 
 class _NoBlockedTags extends TagsBlockerState {
@@ -85,6 +77,8 @@ void main() {
   late ForYouFeedback feedback;
   late FakeSettingsRepo settings;
   late ForYouSeen seen;
+  late ForYouArtists artists;
+  late ForYouSnapshots snapshots;
 
   /// Ids of its own for each query and page.
   final queryIds = <String, int>{};
@@ -107,6 +101,8 @@ void main() {
     Hive.init(Directory.systemTemp.createTempSync('for_you_page').path);
     await ForYouFeedback.openBoxes();
     feedback = ForYouFeedback.fromOpenBoxes();
+    await ForYouArtists.openBoxes();
+    artists = ForYouArtists.fromOpenBoxes();
   });
 
   tearDownAll(Hive.close);
@@ -114,6 +110,7 @@ void main() {
   setUp(() {
     settings = FakeSettingsRepo();
     seen = ForYouSeen();
+    snapshots = ForYouSnapshots();
     queryIds.clear();
   });
 
@@ -134,7 +131,12 @@ void main() {
         imageboardRepoProvider.overrideWith((ref, _) => repo),
         envRepoProvider.overrideWithValue(FakeEnvRepo()),
         settingsRepoProvider.overrideWithValue(settings),
-        favoritePostStateProvider.overrideWith(() => _Favorites(favorites)),
+        favoritePostRepoProvider.overrideWithValue(
+          FakeFavoritesRepo(favorites),
+        ),
+        downloadsRepoProvider.overrideWithValue(FakeDownloadsRepo()),
+        forYouArtistsStoreProvider.overrideWithValue(artists),
+        forYouSnapshotStoreProvider.overrideWithValue(snapshots),
         tagsBlockerStateProvider.overrideWith(_NoBlockedTags.new),
         monbooruHistoryStoreProvider.overrideWithValue(
           MonbooruHistory(history),

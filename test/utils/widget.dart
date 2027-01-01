@@ -1,4 +1,11 @@
+import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/data/repository/downloads/entity/download_entry.dart';
+import 'package:boorusphere/data/repository/downloads/entity/download_progress.dart';
+import 'package:boorusphere/data/repository/downloads/entity/download_status.dart';
+import 'package:boorusphere/data/repository/favorite_post/entity/favorite_post.dart';
 import 'package:boorusphere/data/repository/setting/entity/setting.dart';
+import 'package:boorusphere/domain/repository/downloads_repo.dart';
+import 'package:boorusphere/domain/repository/favorite_post_repo.dart';
 import 'package:boorusphere/domain/repository/settings_repo.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/data_backup/data_backup.dart';
@@ -23,6 +30,45 @@ Future<void> pumpScreen(
     ),
   );
   await tester.pump();
+}
+
+/// Favorites of [posts], saved at [savedAt].
+class FakeFavoritesRepo extends Fake implements FavoritePostRepo {
+  FakeFavoritesRepo([this.posts = const [], this.savedAt]);
+
+  final List<Post> posts;
+  final DateTime? savedAt;
+
+  @override
+  Iterable<Post> get() => posts;
+
+  @override
+  Iterable<FavoritePost> getEntries() => [
+    for (final post in posts)
+      FavoritePost(post: post, timestamp: savedAt?.millisecondsSinceEpoch ?? 0),
+  ];
+}
+
+/// Finished downloads of [posts].
+class FakeDownloadsRepo extends Fake implements DownloadsRepo {
+  FakeDownloadsRepo([this.posts = const []]);
+
+  final List<Post> posts;
+
+  @override
+  Iterable<DownloadEntry> getEntries() => [
+    for (final post in posts) DownloadEntry(id: '${post.id}', post: post),
+  ];
+
+  @override
+  Iterable<DownloadProgress> getProgresses() => [
+    for (final post in posts)
+      DownloadProgress(
+        id: '${post.id}',
+        status: DownloadStatus.downloaded,
+        progress: 100,
+      ),
+  ];
 }
 
 /// Settings kept in memory instead of Hive.

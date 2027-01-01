@@ -3,10 +3,10 @@ import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/fullscreen_state.dart';
 import 'package:boorusphere/presentation/provider/settings/content_setting_state.dart';
 import 'package:boorusphere/presentation/routes/slide_page_route.dart';
-import 'package:boorusphere/presentation/screens/for_you/for_you_rating.dart';
 import 'package:boorusphere/presentation/screens/post/hooks/precache_posts.dart';
 import 'package:boorusphere/presentation/screens/post/post_archive.dart';
 import 'package:boorusphere/presentation/screens/post/post_image.dart';
+import 'package:boorusphere/presentation/screens/post/post_side_buttons.dart';
 import 'package:boorusphere/presentation/screens/post/post_toolbox.dart';
 import 'package:boorusphere/presentation/screens/post/post_unknown.dart';
 import 'package:boorusphere/presentation/screens/post/post_video.dart';
@@ -58,7 +58,6 @@ class PostViewer extends HookConsumerWidget {
       initialPage: currentPage.value,
     );
     final fullscreen = ref.watch(fullscreenStateProvider);
-    final rating = ref.watch(forYouRatingProvider);
 
     final post = posts.isEmpty
         ? Post.empty
@@ -162,8 +161,7 @@ class PostViewer extends HookConsumerWidget {
                   ),
                 ),
               ),
-              // from "For you": thumbs at the side, the toolbar has no room
-              if (rating && posts.isNotEmpty)
+              if (posts.isNotEmpty)
                 Positioned(
                   top: 0,
                   bottom: 0,
@@ -172,7 +170,7 @@ class PostViewer extends HookConsumerWidget {
                     child: SlideFadeVisibility(
                       direction: HidingDirection.toEnd,
                       visible: !fullscreen,
-                      child: ForYouRating(post: post),
+                      child: PostSideButtons(post: post),
                     ),
                   ),
                 ),

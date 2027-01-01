@@ -3,13 +3,14 @@ import 'dart:io';
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/booru/parser/monbooru_json_parser.dart';
+import 'package:boorusphere/data/repository/for_you_artists.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
+import 'package:boorusphere/data/repository/for_you_snapshots.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
 import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/domain/repository/imageboards_repo.dart';
 import 'package:boorusphere/presentation/provider/booru/suggestion_state.dart';
-import 'package:boorusphere/presentation/provider/favorite_post_state.dart';
 import 'package:boorusphere/presentation/provider/monbooru_history.dart';
 import 'package:boorusphere/presentation/provider/monbooru_queue.dart';
 import 'package:boorusphere/presentation/provider/monbooru_sender.dart';
@@ -70,11 +71,6 @@ class _LibraryRepo implements ImageboardRepo {
         Post(id: id, serverId: _monbooru.id, tags: const ['cat_girl']),
     };
   }
-}
-
-class _NoFavorites extends FavoritePostState {
-  @override
-  Iterable<Post> build() => const [];
 }
 
 class _NoBlockedTags extends TagsBlockerState {
@@ -189,11 +185,14 @@ void main() {
 
   group('For you', () {
     late ForYouFeedback feedback;
+    late ForYouArtists artists;
 
     setUpAll(() async {
       Hive.init(Directory.systemTemp.createTempSync('for_you_page').path);
       await ForYouFeedback.openBoxes();
       feedback = ForYouFeedback.fromOpenBoxes();
+      await ForYouArtists.openBoxes();
+      artists = ForYouArtists.fromOpenBoxes();
       // set up front: writes to Hive don't finish inside a widget test
       await feedback.setTag('cat_ears', ForYouTagChoice.more);
       await feedback.setTag('glasses', ForYouTagChoice.less);
@@ -220,7 +219,10 @@ void main() {
           serverStateProvider.overrideWith(_Servers.new),
           envRepoProvider.overrideWithValue(FakeEnvRepo()),
           settingsRepoProvider.overrideWithValue(FakeSettingsRepo()),
-          favoritePostStateProvider.overrideWith(_NoFavorites.new),
+          favoritePostRepoProvider.overrideWithValue(FakeFavoritesRepo()),
+          downloadsRepoProvider.overrideWithValue(FakeDownloadsRepo()),
+          forYouArtistsStoreProvider.overrideWithValue(artists),
+          forYouSnapshotStoreProvider.overrideWithValue(ForYouSnapshots()),
           tagsBlockerStateProvider.overrideWith(_NoBlockedTags.new),
           monbooruHistoryStoreProvider.overrideWithValue(
             MonbooruHistory(history),
@@ -282,7 +284,10 @@ void main() {
           ),
           envRepoProvider.overrideWithValue(FakeEnvRepo()),
           settingsRepoProvider.overrideWithValue(FakeSettingsRepo()),
-          favoritePostStateProvider.overrideWith(_NoFavorites.new),
+          favoritePostRepoProvider.overrideWithValue(FakeFavoritesRepo()),
+          downloadsRepoProvider.overrideWithValue(FakeDownloadsRepo()),
+          forYouArtistsStoreProvider.overrideWithValue(artists),
+          forYouSnapshotStoreProvider.overrideWithValue(ForYouSnapshots()),
           tagsBlockerStateProvider.overrideWith(_NoBlockedTags.new),
           monbooruHistoryStoreProvider.overrideWithValue(
             MonbooruHistory(history),

@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:boorusphere/data/provider.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/favorite_post/user_favorite_post_repo.dart';
+import 'package:boorusphere/data/repository/for_you_artists.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/reading_progress.dart';
 import 'package:boorusphere/data/repository/saved_search.dart';
@@ -91,6 +92,7 @@ void main() {
     await SavedSearchStore.openBox();
     await ServerPins.openBox();
     await ForYouFeedback.openBoxes();
+    await ForYouArtists.openBoxes();
   });
 
   setUp(() async {
@@ -138,6 +140,9 @@ void main() {
         .push(serverId: '', tag: 'gore');
     await ref.read(favoritePostStateProvider.notifier).save(_post);
     await ref.read(forYouFeedbackStoreProvider).like(_post);
+    await ref
+        .read(forYouArtistsStoreProvider)
+        .choose('someone', ArtistChoice.follow);
     await ref.read(settingsRepoProvider).put(Setting.serverPostLimit, 77);
     await MonbooruSender.save('http://nas:8080', 'token-m');
     final zip = await backup();
@@ -145,6 +150,7 @@ void main() {
     await ref.read(tagsBlockerRepoProvider).import('[]');
     await ref.read(favoritePostRepoProvider).clear();
     await ref.read(forYouFeedbackStoreProvider).unlike(_post);
+    await ref.read(forYouArtistsStoreProvider).choose('someone', null);
     await ref.read(settingsRepoProvider).put(Setting.serverPostLimit, 20);
     await servers().remove(_mine);
 
@@ -157,6 +163,10 @@ void main() {
     );
     expect(ref.read(favoritePostRepoProvider).get().map((it) => it.id), [7]);
     expect(ref.read(forYouFeedbackStoreProvider).isLiked(_post), isTrue);
+    expect(
+      ref.read(forYouArtistsStoreProvider).choiceOf('someone'),
+      ArtistChoice.follow,
+    );
     expect(
       ref.read(settingsRepoProvider).get(Setting.serverPostLimit, or: 0),
       77,

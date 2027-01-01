@@ -139,15 +139,14 @@ class ForYouFeedback {
 
   int get likedCount => _liked.length;
 
-  /// The posts with a thumbs up, newest first.
-  List<Post> likedPosts() {
+  /// The posts with a thumbs up and when (0: unknown), newest first.
+  List<({Post post, int time})> likedPosts() {
     final entries = <({Post post, int time})>[];
     for (final raw in _liked.values) {
       final entry = _decodeLiked(raw);
       if (entry != null) entries.add(entry);
     }
-    entries.sort((a, b) => b.time.compareTo(a.time));
-    return [for (final it in entries) it.post];
+    return entries..sort((a, b) => b.time.compareTo(a.time));
   }
 
   /// Forgets every thumbs up.

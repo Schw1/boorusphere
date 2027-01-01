@@ -25,4 +25,6 @@ enum Setting {
   searchLanguage,
   forYouOrder,
   forYouNewShare,
+  forYouServer,
+  postCollapseVariants,
 }

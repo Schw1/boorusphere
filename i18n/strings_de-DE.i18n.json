@@ -237,6 +237,10 @@
       "title": "In Fotos speichern",
       "desc": "Heruntergeladene Bilder und Videos zusätzlich in der Fotos-App ablegen. WebM-Videos unterstützt Fotos nicht, sie bleiben in Dateien.",
       "no_access": "Kein Zugriff auf Fotos. Erlaube ihn in den iOS-Einstellungen → Boorusphere."
+    },
+    "collapse_variants": {
+      "title": "Versionen eines Bildes zusammenfassen",
+      "desc": "Zeigt Versionen eines Bildes, die der Booru miteinander verknüpft, in Suchen als eine Kachel mit ihrer Anzahl. In „Für dich“ ist das immer so."
     }
   },
   "data_backup": {
@@ -427,7 +431,7 @@
     "unfamiliar": "Neu",
     "title": "Für dich",
     "refresh": "Andere Tags",
-    "no_interests": "Favorisiere ein paar Posts, schick welche an Monbooru oder füge dein Monbooru als Server hinzu: Aus ihren Tags lernt der Feed, was dir gefällt.",
+    "no_interests": "Favorisiere ein paar Posts oder lade sie herunter, schick welche an Monbooru oder füge dein Monbooru als Server hinzu: Aus ihren Tags lernt der Feed, was dir gefällt.",
     "nothing_found": "Für die gewählten Tags wurde nichts gefunden. Tippe auf Aktualisieren für andere.",
     "servers": "Server",
     "all_servers": "Alle Server",
@@ -475,6 +479,30 @@
     "suspect_count": {
       "one": "In ${n} Post mit Daumen runter",
       "other": "In ${n} Posts mit Daumen runter"
+    },
+    "previous": "Voriger Feed",
+    "learned_downloads": {
+      "one": "${n} Download",
+      "other": "${n} Downloads"
+    },
+    "why": {
+      "title": "Warum es in „Für dich“ ist",
+      "found_with": "Gefunden über",
+      "fits": "Passt wegen"
+    },
+    "artists": {
+      "title": "Künstler",
+      "new_count": "Neue Posts: ${n}",
+      "new": "Neu",
+      "empty": "Noch keine Künstler. Sie erscheinen hier von selbst, wenn dir mehrere ihrer Posts gefallen. Oder folge einem: mit dem Knopf oben oder in den Details eines Posts.",
+      "nothing_found": "Auf diesem Server wurde nichts von deinen Künstlern gefunden.",
+      "manage": "Deine Künstler",
+      "follow": "Folgen",
+      "unfollow": "Nicht mehr folgen",
+      "following": "Du folgst",
+      "hide": "Hier nicht zeigen",
+      "hidden": "Ausgeblendet",
+      "add_hint": "Künstler-Tag, z. B. aus den Details eines Posts"
     }
   },
   "relations": {
@@ -502,5 +530,12 @@
   "post_viewer": {
     "position": "#${current} von ${total}",
     "position_loading": "#${current} (lädt…)"
+  },
+  "similar": {
+    "title": "Mehr davon",
+    "nothing_found": "Auf diesem Server wurde nichts Ähnliches gefunden."
+  },
+  "variants": {
+    "more": "Alle Versionen zeigen"
   }
 }

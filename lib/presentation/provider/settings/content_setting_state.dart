@@ -15,6 +15,7 @@ class ContentSettingState extends _$ContentSettingState {
       blurTimelineOnly: repo.get(Setting.postBlurTimelineOnly, or: false),
       loadOriginal: repo.get(Setting.postLoadOriginal, or: false),
       videoMuted: repo.get(Setting.videoPlayerMuted, or: false),
+      collapseVariants: repo.get(Setting.postCollapseVariants, or: false),
     );
   }
 
@@ -34,6 +35,12 @@ class ContentSettingState extends _$ContentSettingState {
     final repo = ref.read(settingsRepoProvider);
     state = state.copyWith(loadOriginal: value);
     await repo.put(Setting.postLoadOriginal, value);
+  }
+
+  Future<void> setCollapseVariants(bool value) async {
+    final repo = ref.read(settingsRepoProvider);
+    state = state.copyWith(collapseVariants: value);
+    await repo.put(Setting.postCollapseVariants, value);
   }
 
   Future<bool> toggleVideoPlayerMute() async {

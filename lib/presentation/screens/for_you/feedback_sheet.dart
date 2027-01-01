@@ -1,168 +1,59 @@
-part of 'for_you_page.dart';
-
-/// A tag of the feed above it: tap to search for it, the button for more,
-/// less or none of it. Discovered tags and tags the user wants more or
-/// less of are marked.
-class _TagChip extends StatelessWidget {
-  const _TagChip({
-    required this.query,
-    required this.showServer,
-    required this.choice,
-    required this.onSearch,
-    required this.onOptions,
-  });
-
-  final _Query query;
-  final bool showServer;
-  final ForYouTagChoice? choice;
-  final VoidCallback onSearch;
-  final VoidCallback onOptions;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.t.forYou;
-    final tags = query.tags.join(' + ');
-    final label = showServer ? '$tags · ${query.server.name}' : tags;
-    final Widget? avatar = switch (choice) {
-      ForYouTagChoice.more => const Icon(Icons.thumb_up_alt_outlined),
-      ForYouTagChoice.less => const Icon(Icons.trending_down),
-      _ when query.discovered => const Icon(Icons.explore_outlined),
-      _ => null,
-    };
-    final chip = InputChip(
-      avatar: avatar,
-      label: Text(label),
-      onPressed: onSearch,
-      onDeleted: onOptions,
-      deleteIcon: const Icon(Icons.more_horiz, size: 18),
-      deleteButtonTooltipMessage: t.options,
-    );
-    return query.discovered
-        ? Tooltip(message: t.discovered, child: chip)
-        : chip;
-  }
-}
-
-/// Search, more, less or none of one tag of the feed.
-class _TagSheet extends ConsumerWidget {
-  const _TagSheet({
-    required this.query,
-    required this.onSearch,
-    required this.onNever,
-  });
-
-  final _Query query;
-  final VoidCallback onSearch;
-  final VoidCallback onNever;
-
-  static Future<void> show(
-    BuildContext context, {
-    required _Query query,
-    required VoidCallback onSearch,
-    required VoidCallback onNever,
-  }) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (context) =>
-        _TagSheet(query: query, onSearch: onSearch, onNever: onNever),
-  );
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.t.forYou;
-    final feedback = ref.watch(forYouFeedbackStoreProvider);
-    final choice = feedback.choiceOf(query.tag);
-
-    Future<void> choose(ForYouTagChoice? value) async {
-      Navigator.of(context).pop();
-      await feedback.setTag(query.tag, value);
-      if (value == ForYouTagChoice.never) onNever();
-    }
-
-    Widget option(ForYouTagChoice value, IconData icon, String title) =>
-        ListTile(
-          leading: Icon(icon),
-          title: Text(title),
-          trailing: choice == value ? const Icon(Icons.check) : null,
-          // the chosen one again: back to normal
-          onTap: () => choose(choice == value ? null : value),
-        );
-
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            title: Text(
-              query.tag,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            subtitle: switch (query.companion) {
-              _ when query.discovered => Text(t.discovered),
-              final companion? => Text(t.pairedWith(tag: companion)),
-              null => null,
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.search),
-            title: Text(t.search),
-            onTap: () {
-              Navigator.of(context).pop();
-              onSearch();
-            },
-          ),
-          option(ForYouTagChoice.more, Icons.thumb_up_alt_outlined, t.more),
-          option(ForYouTagChoice.less, Icons.trending_down, t.less),
-          option(ForYouTagChoice.never, Icons.block, t.never),
-        ],
-      ),
-    );
-  }
-}
+import 'package:boorusphere/data/repository/for_you.dart';
+import 'package:boorusphere/data/repository/for_you_feedback.dart';
+import 'package:boorusphere/data/repository/server/entity/server.dart';
+import 'package:boorusphere/data/repository/setting/entity/setting.dart';
+import 'package:boorusphere/domain/provider.dart';
+import 'package:boorusphere/presentation/i18n/strings.g.dart';
+import 'package:boorusphere/presentation/provider/for_you/feed_searcher.dart';
+import 'package:boorusphere/presentation/provider/for_you/for_you_basis_state.dart';
+import 'package:boorusphere/presentation/provider/for_you/for_you_feed.dart';
+import 'package:boorusphere/presentation/provider/stores.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// Everything the user told the feed, to take back; what it learns from,
 /// and tags that are probably why posts were marked as not interesting.
-class _FeedbackSheet extends HookConsumerWidget {
-  const _FeedbackSheet({required this.basis, required this.blocked});
+class FeedbackSheet extends HookConsumerWidget {
+  const FeedbackSheet({super.key, required this.server});
 
-  final _Basis basis;
-  final Set<String> blocked;
+  /// The server the feed is for, null for every booru.
+  final Server? server;
 
   /// Suspects shown at most.
   static const _suspects = 10;
 
-  static Future<void> show(
-    BuildContext context, {
-    required _Basis basis,
-    required Set<String> blocked,
-  }) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (context) => _FeedbackSheet(basis: basis, blocked: blocked),
-  );
+  static Future<void> show(BuildContext context, {required Server? server}) =>
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (context) => FeedbackSheet(server: server),
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t.forYou;
     final feedback = ref.watch(forYouFeedbackStoreProvider);
     useListenable(feedback.changes);
+    ref.watch(forYouBasisProvider);
+    final basis = ref.read(forYouBasisProvider.notifier).of(server);
+    final liking = basis.posts;
     final settingsRepo = ref.watch(settingsRepoProvider);
-    final newShare = useState(ForYouPage._newShare(settingsRepo));
+    final newShare = useState(ForYouFeed.newShare(settingsRepo));
     final sections = [
       (t.feedbackMore, feedback.tagsWith(ForYouTagChoice.more)),
       (t.feedbackLess, feedback.tagsWith(ForYouTagChoice.less)),
       (t.feedbackNever, feedback.tagsWith(ForYouTagChoice.never)),
     ];
     final suspects = ForYou.suspects(
-      basis.all,
+      liking,
       taste: feedback.taste(),
-      blocked: blocked,
+      blocked: ref.read(feedSearcherProvider).blockedOn(server),
     ).take(_suspects).toList();
     final liked = feedback.likedCount;
     final hidden = feedback.hiddenCount;
-    final learned = basis.all.length;
+    final learned = {for (final it in liking) ForYou.keyOf(it)}.length;
     final empty =
         sections.every((it) => it.$2.isEmpty) && liked == 0 && hidden == 0;
     final textTheme = Theme.of(context).textTheme;
@@ -213,6 +104,8 @@ class _FeedbackSheet extends HookConsumerWidget {
                       t.learnedLibrary(n: basis.library.length),
                     if (basis.liked.isNotEmpty)
                       t.learnedLiked(n: basis.liked.length),
+                    if (basis.downloads.isNotEmpty)
+                      t.learnedDownloads(n: basis.downloads.length),
                   ].join(' · '),
                 ),
               ),
@@ -223,7 +116,7 @@ class _FeedbackSheet extends HookConsumerWidget {
                 children: [
                   Slider(
                     value: newShare.value.toDouble(),
-                    max: ForYouPage._maxNewShare.toDouble(),
+                    max: ForYouFeed.maxNewShare.toDouble(),
                     semanticFormatterCallback: (value) => '${value.round()} %',
                     onChanged: (value) => newShare.value = value.round(),
                     onChangeEnd: (value) =>

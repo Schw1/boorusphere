@@ -119,6 +119,26 @@ class ForYou {
     return (counts: counts, total: unique.length);
   }
 
+  /// How long it takes until a like counts as an old one.
+  static const _recentDays = 365;
+
+  /// How much a like counts that is from [at]: twice as much today as one
+  /// that is a year old or more. Those of unknown age count as old, so the
+  /// user's taste of today shows without the older one going away.
+  static double recency(DateTime? at, DateTime now) {
+    if (at == null) return 1;
+    final days = now.difference(at).inHours / 24;
+    return 2 - (days / _recentDays).clamp(0, 1);
+  }
+
+  /// How much [posts] count together (each post once, by [weightOf]).
+  static double totalWeight(
+    Iterable<Post> posts, {
+    double Function(Post post)? weightOf,
+  }) => {
+    for (final post in posts) keyOf(post): weightOf?.call(post) ?? 1.0,
+  }.values.fold(0, (a, b) => a + b);
+
   /// How much each liked post the feed found with a tag adds to its weight,
   /// and how many count at most.
   static const _hitBoost = 0.2;
@@ -248,7 +268,8 @@ class ForYou {
     return result;
   }
 
-  /// Tags with their weight, most first: how many of [posts] have them.
+  /// Tags with their weight, most first: how many of [posts] have them,
+  /// each post counting as much as [weightOf] says (see [recency]).
   /// [blocked] tags are left out, artists, characters and series count
   /// [namedFactor] times as much, and tags that found posts the user liked
   /// ([hits]) up to twice as much.
@@ -267,8 +288,16 @@ class ForYou {
     Set<String> blocked = const {},
     ForYouTaste taste = ForYouTaste.none,
     Map<String, int> hits = const {},
+    double Function(Post post)? weightOf,
   }) {
     final (:counts, :total) = _count(posts);
+    final weighted = <String, double>{};
+    for (final post in {for (final it in posts) keyOf(it): it}.values) {
+      final weight = weightOf?.call(post) ?? 1;
+      for (final tag in tagsOf(post)) {
+        weighted[tag] = (weighted[tag] ?? 0) + weight;
+      }
+    }
     bool skipped(String tag) =>
         blocked.contains(tag) ||
         taste.never.contains(tag) ||
@@ -281,10 +310,11 @@ class ForYou {
           (total >= _commonSample && value > total * _commonShare)) {
         continue;
       }
+      final likes = weighted[key]!;
       final weight =
-          value *
-          value /
-          (value + (taste.disliked[key] ?? 0)) *
+          likes *
+          likes /
+          (likes + (taste.disliked[key] ?? 0)) *
           (1 + _hitBoost * min(hits[key] ?? 0, _maxHits)) *
           (named.contains(key) ? namedFactor : 1);
       final less = taste.less.contains(key);
@@ -296,8 +326,8 @@ class ForYou {
         : 0.0;
     for (final tag in taste.more) {
       if (blocked.contains(tag) || taste.never.contains(tag)) continue;
-      final count = max(counts[tag] ?? 0, minCount);
-      result.add((tag, max(count * moreFactor, reference).toDouble()));
+      final likes = max(weighted[tag] ?? 0, minCount.toDouble());
+      result.add((tag, max(likes * moreFactor, reference)));
     }
     return result..sort(_byWeight);
   }
@@ -372,14 +402,15 @@ class ForYou {
     return picked;
   }
 
-  /// How much each tag of [interests] (from [total] liked posts) says about
+  /// How much each tag of [interests] (from liked posts that count [total]
+  /// together, see [totalWeight]) says about
   /// the user's taste, to rank posts by ([score]): how much more often it is
   /// in what they like than in what the searches found anyway ([pages], each
   /// with the tags it was searched with). So a favorite artist counts a lot
   /// and `long_hair`, common everywhere, next to nothing.
   static Map<String, double> affinity(
     List<(String, double)> interests, {
-    required int total,
+    required double total,
     required Iterable<(List<String>, List<Post>)> pages,
   }) {
     final all = <String, int>{};
@@ -409,7 +440,7 @@ class ForYou {
       final having = (all[tag] ?? 0) - mine.having;
       // smoothed: with few posts, a tag that isn't there isn't rare yet
       final usual = (having + 0.5) / (posts - mine.posts + 50);
-      final lift = weight / max(total, 1) / usual;
+      final lift = weight / max(total, 1.0) / usual;
       if (lift <= 1) continue;
       // one or two posts are little to go by
       result[tag] = (log(1 + lift) / ln2 - 1) * weight / (weight + 2);
@@ -419,6 +450,16 @@ class ForYou {
 
   /// How many of a post's tags count for its [score], the strongest ones.
   static const _scoreTags = 6;
+
+  /// The tags of [post] that say most about why it fits the user, by their
+  /// [weights] ([affinity]), at most as many as count for its [score].
+  static List<String> reasons(Post post, Map<String, double> weights) {
+    final tags = [
+      for (final tag in tagsOf(post))
+        if (weights[tag] case final weight?) (tag, weight),
+    ]..sort(_byWeight);
+    return [for (final (tag, _) in tags.take(_scoreTags)) tag];
+  }
 
   /// How much of its score a post with a tag the user wants less of keeps.
   static const _lessPostFactor = 0.5;
@@ -430,13 +471,14 @@ class ForYou {
     Post post, {
     Map<String, double> weights = const {},
     Set<String> less = const {},
+    int scoreTags = _scoreTags,
   }) {
     final tags = tagsOf(post);
     final matches = [
       for (final tag in tags)
         if (!less.contains(tag)) weights[tag] ?? 0.0,
     ]..sort((a, b) => b.compareTo(a));
-    final sum = matches.take(_scoreTags).fold(0.0, (a, b) => a + b);
+    final sum = matches.take(scoreTags).fold(0.0, (a, b) => a + b);
     return tags.any(less.contains) ? sum * _lessPostFactor : sum;
   }
 
@@ -446,13 +488,15 @@ class ForYou {
 
   /// One list from the result pages of several searches, the best fitting
   /// posts ([score]) first, without one search taking over. Without
-  /// [weights] the searches simply take turns. Posts already in [seen]
+  /// [weights] the searches simply take turns. At most [scoreTags] tags of
+  /// a post count. Posts already in [seen]
   /// (`id-serverId` keys) or in the feed are left out.
   static List<Post> rank(
     List<List<Post>> pages, {
     Map<String, double> weights = const {},
     Set<String> less = const {},
     Set<String> seen = const {},
+    int scoreTags = _scoreTags,
   }) {
     final taken = {...seen};
     final queues = [
@@ -462,7 +506,12 @@ class ForYou {
             (
               post: post,
               at: i,
-              score: score(post, weights: weights, less: less),
+              score: score(
+                post,
+                weights: weights,
+                less: less,
+                scoreTags: scoreTags,
+              ),
             ),
         ]..sort((a, b) {
           final byScore = b.score.compareTo(a.score);

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:boorusphere/data/repository/favorite_post/user_favorite_post_repo.dart';
+import 'package:boorusphere/data/repository/for_you_artists.dart';
 import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/reading_backup.dart';
 import 'package:boorusphere/data/repository/search_history/user_search_history.dart';
@@ -67,6 +68,11 @@ Future<String> writeBackupFile(
       BackupItem(
         ForYouFeedback.backupKey,
         ref.read(forYouFeedbackStoreProvider).export(),
+      ),
+    if (option.setting)
+      BackupItem(
+        ForYouArtists.backupKey,
+        ref.read(forYouArtistsStoreProvider).export(),
       ),
     if (option.searchHistory) ref.read(searchHistoryRepoProvider).export(),
     if (option.monloader)
@@ -267,6 +273,10 @@ class DataBackupState extends _$DataBackupState {
           );
         case ServerPins.backupKey:
           await ref.read(serverPinsStoreProvider).import(jsonDecode(content));
+        case ForYouArtists.backupKey:
+          await ref
+              .read(forYouArtistsStoreProvider)
+              .import(jsonDecode(content));
         case ForYouFeedback.backupKey:
           await ref
               .read(forYouFeedbackStoreProvider)

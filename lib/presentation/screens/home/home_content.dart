@@ -1,13 +1,17 @@
 import 'dart:async';
 
+import 'package:boorusphere/data/repository/booru/post_variants.dart';
 import 'package:boorusphere/presentation/provider/booru/entity/fetch_result.dart';
 import 'package:boorusphere/presentation/provider/booru/page_state.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
+import 'package:boorusphere/presentation/provider/settings/content_setting_state.dart';
 import 'package:boorusphere/presentation/screens/home/home_status.dart';
 import 'package:boorusphere/presentation/screens/home/search/search_screen.dart';
 import 'package:boorusphere/presentation/screens/home/search_session.dart';
 import 'package:boorusphere/presentation/screens/home/signature_banner.dart';
 import 'package:boorusphere/presentation/utils/extensions/buildcontext.dart';
+import 'package:boorusphere/presentation/utils/extensions/post.dart';
+import 'package:boorusphere/presentation/widgets/timeline/post_badges.dart';
 import 'package:boorusphere/presentation/widgets/timeline/post_selection.dart';
 import 'package:boorusphere/presentation/widgets/timeline/timeline.dart';
 import 'package:boorusphere/presentation/widgets/timeline/timeline_controller.dart';
@@ -24,7 +28,17 @@ class HomeContent extends HookConsumerWidget {
     final session = ref.watch(searchSessionProvider);
     final servers = ref.watch(serverStateProvider);
 
-    final filteredPosts = pageState.data.filteredPosts;
+    final collapse = ref.watch(
+      contentSettingStateProvider.select((it) => it.collapseVariants),
+    );
+    final allPosts = pageState.data.filteredPosts;
+    final variants = {
+      if (collapse && !PostVariants.isWantedBy(pageState.data.option.query))
+        for (final it in PostVariants.collapse(allPosts)) it.post.viewId: it,
+    };
+    final posts = variants.isEmpty
+        ? allPosts
+        : [for (final it in variants.values) it.post];
 
     useEffect(() {
       if (servers.isNotEmpty) {
@@ -61,7 +75,7 @@ class HomeContent extends HookConsumerWidget {
         pageState is! DataFetchResult && pageState.data.option.clear;
 
     return PostSelectionScope(
-      posts: () => filteredPosts,
+      posts: () => posts,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -84,7 +98,14 @@ class HomeContent extends HookConsumerWidget {
                       sliver: SliverMainAxisGroup(
                         slivers: [
                           const SliverToBoxAdapter(child: SignatureBanner()),
-                          Timeline(posts: filteredPosts),
+                          Timeline(
+                            posts: posts,
+                            badgeOf: (post) => switch (variants[post.viewId]) {
+                              final it? when it.others.isNotEmpty =>
+                                VariantsBadge(variants: it),
+                              _ => null,
+                            },
+                          ),
                         ],
                       ),
                     ),
