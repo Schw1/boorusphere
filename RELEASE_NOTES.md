@@ -2,6 +2,8 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 
 ## New
 <!-- Changes for the next release go here, one '- ' entry each. -->
+
+## In 1.5.4-ios.21
 - **For you: better picks:** the found posts are ranked by how well their tags fit what you like, without one tag taking over. What is special to your taste counts most: tags you like far more often than they come up anyway, and artists, characters and series count double. Tags that are common everywhere hardly matter.
 - **For you: no repeats:** posts the feed already showed don't come back, not even from another booru. If a load brings fewer than 20 new ones, the feed looks through more pages first, and only then fills up with known ones.
 - **For you: familiar or new:** a slider under Your feedback sets the share of posts from newly discovered tags (0 to 50 %, at first 20 %). There are never more than that while there are enough others. A tag you have liked only once or twice in a big library can be discovered too.
