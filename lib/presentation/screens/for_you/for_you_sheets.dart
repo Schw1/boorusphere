@@ -224,8 +224,7 @@ class _FeedbackSheet extends HookConsumerWidget {
                   Slider(
                     value: newShare.value.toDouble(),
                     max: ForYouPage._maxNewShare.toDouble(),
-                    divisions: ForYouPage._maxNewShare ~/ 5,
-                    label: '${newShare.value} %',
+                    semanticFormatterCallback: (value) => '${value.round()} %',
                     onChanged: (value) => newShare.value = value.round(),
                     onChangeEnd: (value) =>
                         settingsRepo.put(Setting.forYouNewShare, value.round()),

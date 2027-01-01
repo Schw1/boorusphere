@@ -46,18 +46,19 @@ enum ForYouOrder { newest, random, mixed }
 class _Query {
   _Query(
     this.tag,
-    this.server,
-    this.page, {
+    this.server, {
+    required this.startPage,
+    required this.seed,
     this.discovered = false,
-    this.random = false,
-    this.seed = 0,
     this.companion,
-  });
+    bool random = false,
+  }) : _random = random {
+    page = this.random ? 0 : startPage;
+  }
 
   final String tag;
 
-  /// A second tag searched together with [tag]; dropped if that finds
-  /// nothing.
+  /// A second tag searched together with [tag], until [dropCompanion].
   String? companion;
 
   /// What is searched for.
@@ -67,10 +68,27 @@ class _Query {
 
   final Server server;
   final bool discovered;
-  final bool random;
+
+  /// Two tags and a random order are too much for some boorus: with a
+  /// [companion], the newest posts are asked for.
+  bool get random => _random && companion == null;
+  final bool _random;
   final int seed;
-  int page;
+
+  /// The page a search for the newest posts starts at; at random, every
+  /// page is another draw.
+  final int startPage;
+  late int page;
   bool done = false;
+
+  /// Whether it brought any posts yet.
+  bool found = false;
+
+  /// Goes on with [tag] alone, from the start.
+  void dropCompanion() {
+    companion = null;
+    page = random ? 0 : startPage;
+  }
 }
 
 /// What the feed learns from: posts the user likes, by where they come
@@ -129,17 +147,38 @@ class ForYouPage extends HookConsumerWidget {
 
   /// How many of the user's tags a refresh searches: more make a more
   /// varied feed.
-  /// nhentai turns away quick series of requests, so it gets fewer.
-  static int _pickCount(Server server, {required bool all}) => all
-      ? 10
-      : NhentaiJsonParser.isNhentai(server)
-      ? 4
-      : 8;
+  static const _picked = 8;
+  static const _pickedOnAll = 10;
 
-  /// Discovered tags searched besides the picked ones, so they are [share]
-  /// of the searches.
-  static int _discoverCount(int picked, double share) =>
-      share <= 0 ? 0 : max(1, (picked * share / (1 - share)).round());
+  /// nhentai turns away quick series of requests, so it gets fewer: this
+  /// many of the user's tags, and this many searches with discovered ones.
+  static const _pickedOnNhentai = 4;
+  static const _searchesOnNhentai = 5;
+
+  /// How many of the user's tags and how many discovered ones a refresh
+  /// searches, so the discovered ones are about [share] of the searches.
+  static ({int picked, int discovered}) _searches(
+    Server server, {
+    required bool all,
+    required double share,
+  }) {
+    if (!all && NhentaiJsonParser.isNhentai(server)) {
+      final discovered = share <= 0
+          ? 0
+          : max(1, (_searchesOnNhentai * share).round());
+      return (
+        picked: min(_pickedOnNhentai, _searchesOnNhentai - discovered),
+        discovered: discovered,
+      );
+    }
+    final picked = all ? _pickedOnAll : _picked;
+    return (
+      picked: picked,
+      discovered: share <= 0
+          ? 0
+          : max(1, (picked * share / (1 - share)).round()),
+    );
+  }
 
   /// Searches of a refresh that ask for two tags that go together.
   static const _pairs = 2;
@@ -156,8 +195,15 @@ class ForYouPage extends HookConsumerWidget {
       !NhentaiJsonParser.isNhentai(server) &&
       !server.searchUrl.contains('api/v1/json/search');
 
-  /// With fewer unseen posts in a load, seen ones are shown again.
+  /// With fewer unseen posts in a load, the searches go on for up to
+  /// [_moreRounds] more pages each ([_moreRoundsOnNhentai]); if that isn't
+  /// enough, seen posts fill it up.
   static const _minUnseen = 20;
+  static const _moreRounds = 3;
+  static const _moreRoundsOnNhentai = 1;
+
+  /// With this many posts of discovered tags held back, their searches wait.
+  static const _enoughHeldBack = 40;
 
   /// Searches sent at once; the rest wait, so a booru isn't asked too
   /// much at the same time.
@@ -193,12 +239,25 @@ class ForYouPage extends HookConsumerWidget {
     final owned = useRef<Set<String>>({});
     final lastDiscovered = useRef<Set<String>>({});
     final random = useMemoized(Random.new);
-    // tag weights of the last refresh, to rank the posts by
-    final weights = useRef<Map<String, double>>(const {});
+    // what each tag says about the user's taste, as of the last refresh, to
+    // rank the posts by
+    final affinity = useRef<Map<String, double>>(const {});
+    // posts the searches found but the feed didn't show yet: of discovered
+    // tags, too many for their share, and ones it showed before
+    final heldBack = useRef<List<Post>>(const []);
+    final shownBefore = useRef<List<Post>>(const []);
+    // counts the loads: a refresh makes one still under way outdated
+    final lastLoad = useRef(0);
     final seen = ref.watch(forYouSeenStoreProvider);
     useEffect(() => seen.flush, [seen]);
     final sources = ref.watch(forYouSourcesStoreProvider);
     useEffect(() => sources.flush, [sources]);
+    // the app may be closed from the background without another word
+    useOnAppLifecycleStateChange((_, current) {
+      if (current == AppLifecycleState.resumed) return;
+      unawaited(seen.flush());
+      unawaited(sources.flush());
+    });
     // the tags each post of the feed was found with
     final origin = useRef<Map<String, List<String>>>({});
     final feedback = ref.watch(forYouFeedbackStoreProvider);
@@ -259,7 +318,7 @@ class ForYouPage extends HookConsumerWidget {
       // fewer pages than the random start: from the first one
       Future<List<Post>> search() async {
         var result = await page(q.page);
-        if (result.isEmpty && q.page > 0) {
+        if (result.isEmpty && q.page > 0 && !q.found) {
           q.page = 0;
           result = await page(0);
         }
@@ -272,14 +331,15 @@ class ForYouPage extends HookConsumerWidget {
           result = await search();
         } catch (_) {
           // the booru may not take two tags
-          if (q.companion == null) rethrow;
+          if (q.companion == null || q.found) rethrow;
           result = const [];
         }
         // nothing with both: the first tag alone, from now on
-        if (result.isEmpty && q.companion != null && posts.value.isEmpty) {
-          q.companion = null;
+        if (result.isEmpty && q.companion != null && !q.found) {
+          q.dropCompanion();
           result = await search();
         }
+        if (result.isNotEmpty) q.found = true;
         q.page++;
         if (result.isEmpty) q.done = true;
         final blocked = blockedTags(q.server);
@@ -290,10 +350,16 @@ class ForYouPage extends HookConsumerWidget {
       }
     }
 
-    /// Result pages of [list], at most [_parallel] searches at a time.
-    Future<List<List<Post>>> fetchAll(List<_Query> list) async => [
-      for (var i = 0; i < list.length; i += _parallel)
-        ...await Future.wait(list.skip(i).take(_parallel).map(fetch)),
+    /// Result pages of [list], each with its search, at most [_parallel]
+    /// searches at a time; no further ones once [outdated].
+    Future<List<(_Query, List<Post>)>> fetchAll(
+      List<_Query> list,
+      bool Function() outdated,
+    ) async => [
+      for (var i = 0; i < list.length && !outdated(); i += _parallel)
+        ...await Future.wait(
+          list.skip(i).take(_parallel).map((q) async => (q, await fetch(q))),
+        ),
     ];
 
     _Query query(
@@ -307,25 +373,30 @@ class ForYouPage extends HookConsumerWidget {
       server,
       companion: companion,
       // newest first: start on one of the first pages, so a refresh doesn't
-      // show the same posts; at random, every page is another draw
-      discovered || randomOrder ? 0 : random.nextInt(_startPages),
+      // show the same posts
+      startPage: discovered ? 0 : random.nextInt(_startPages),
       discovered: discovered,
       random: randomOrder,
-      seed: randomOrder ? 1 + random.nextInt(0x7ffffffe) : 0,
+      seed: 1 + random.nextInt(0x7ffffffe),
     );
 
     Future<void> load({bool fresh = false}) async {
       if (loading.value && !fresh) return;
+      final id = ++lastLoad.value;
+      bool outdated() => !context.mounted || id != lastLoad.value;
       loading.value = true;
       error.value = false;
-      final taste = feedback.taste();
       unawaited(seen.flush());
+      unawaited(sources.flush());
+      final taste = feedback.taste();
       final boorus = servers.where(_isBooru).toList();
-      var known = const <String>{};
+      final share = _newShare(settingsRepo) / 100;
+      final searches = _searches(server, all: all, share: share);
+      var interests = const <(String, double)>[];
       try {
         if (fresh) {
           final basisNow = await source();
-          if (!context.mounted) return;
+          if (outdated()) return;
           final bool Function(Post) counts;
           if (all) {
             counts = (it) => !isNhentaiPost(it);
@@ -345,8 +416,7 @@ class ForYouPage extends HookConsumerWidget {
               if (post.fileMd5.isNotEmpty) post.fileMd5,
           };
           final liked = basis.value.all;
-          known = {for (final post in liked) ...ForYou.tagsOf(post)};
-          final interests = ForYou.interests(
+          interests = ForYou.interests(
             liked,
             blocked: blockedTags(server),
             taste: taste,
@@ -361,66 +431,56 @@ class ForYouPage extends HookConsumerWidget {
             }),
           );
           noInterests.value = interests.isEmpty;
-          weights.value = {for (final (tag, weight) in interests) tag: weight};
           final tags = ForYou.pick(
             interests,
-            count: _pickCount(server, all: all),
+            count: searches.picked,
             avoid: lastPicked.value,
             random: random,
           );
           lastPicked.value = tags.toSet();
           posts.value = const [];
           origin.value = {};
-          Server serverFor() =>
-              all ? boorus[random.nextInt(boorus.length)] : server;
-          var pairs = 0;
+          affinity.value = const {};
+          heldBack.value = const [];
+          shownBefore.value = const [];
+          final targets = {
+            if (all ? boorus.isNotEmpty : server != Server.empty)
+              for (final tag in tags)
+                tag: all ? boorus[random.nextInt(boorus.length)] : server,
+          };
+          final pairs = ForYou.pairs(
+            [
+              for (final MapEntry(key: tag, value: target) in targets.entries)
+                if (_takesPairs(target)) tag,
+            ],
+            liked,
+            weights: {for (final (tag, weight) in interests) tag: weight},
+            less: taste.less,
+            count: _pairs,
+          );
           // mixed: every other tag at random (the tags come in random order)
-          final picked = <_Query>[];
-          for (final (i, tag) in tags.indexed) {
-            if (all ? boorus.isEmpty : server == Server.empty) break;
-            final target = serverFor();
-            final companion = pairs < _pairs && _takesPairs(target)
-                ? ForYou.companionOf(
-                    tag,
-                    liked,
-                    weights: weights.value,
-                    less: taste.less,
-                  )
-                : null;
-            if (companion != null) pairs++;
-            picked.add(
+          queries.value = [
+            for (final (i, MapEntry(key: tag, value: target))
+                in targets.entries.indexed)
               query(
                 tag,
                 target,
-                companion: companion,
-                // two tags and a random order are too much for some boorus
-                randomOrder:
-                    companion == null &&
-                    switch (order.value) {
-                      ForYouOrder.newest => false,
-                      ForYouOrder.random => true,
-                      ForYouOrder.mixed => i.isOdd,
-                    },
+                companion: pairs[tag],
+                randomOrder: switch (order.value) {
+                  ForYouOrder.newest => false,
+                  ForYouOrder.random => true,
+                  ForYouOrder.mixed => i.isOdd,
+                },
               ),
-            );
-          }
-          queries.value = picked;
+          ];
         }
-        final open = queries.value.where((it) => !it.done).toList();
-        if (open.isEmpty) {
-          error.value = posts.value.isEmpty && !noInterests.value;
-          return;
-        }
-        final results = await fetchAll(open);
-        // the search behind each page of results
-        final searched = [...open];
-        if (!context.mounted) return;
-        if (fresh) {
-          // Something new among what the picked tags found is searched as
-          // well; with all servers, where its posts came from.
-          final found = ForYou.discover(
-            results.expand((it) => it),
-            known: known,
+
+        /// Searches something new among what the picked tags found as well;
+        /// with all servers, where its posts came from.
+        Future<List<(_Query, List<Post>)>> discover(List<Post> found) async {
+          final candidates = ForYou.discover(
+            found,
+            known: ForYou.knownTags(basis.value.all),
             exclude: {
               ...blockedTags(server),
               ...taste.less,
@@ -435,12 +495,9 @@ class ForYouPage extends HookConsumerWidget {
               for (final q in queries.value) ...q.tags,
             },
           );
-          final count = _discoverCount(
-            queries.value.length,
-            _newShare(settingsRepo) / 100,
-          );
+          final count = searches.discovered;
           final tags = ForYou.pick(
-            found,
+            candidates,
             count: count,
             top: max(10, count * 2),
             avoid: lastDiscovered.value,
@@ -449,10 +506,10 @@ class ForYouPage extends HookConsumerWidget {
           lastDiscovered.value = tags.toSet();
           Server serverOf(String tag) {
             if (!all) return server;
-            for (final post in results.expand((it) => it)) {
+            for (final post in found) {
               if (!ForYou.tagsOf(post).contains(tag)) continue;
-              final found = servers.findById(post.serverId);
-              if (found != null) return found;
+              final from = servers.findById(post.serverId);
+              if (from != null) return from;
             }
             return boorus.isEmpty
                 ? server
@@ -470,74 +527,106 @@ class ForYouPage extends HookConsumerWidget {
                 randomOrder: order.value == ForYouOrder.random,
               ),
           ];
-          if (discovered.isNotEmpty) {
-            queries.value = [...queries.value, ...discovered];
-            results.addAll(await fetchAll(discovered));
-            searched.addAll(discovered);
-            if (!context.mounted) return;
-          }
+          if (discovered.isEmpty) return const [];
+          queries.value = [...queries.value, ...discovered];
+          return fetchAll(discovered, outdated);
         }
-        // what's in Monbooru already isn't new (unless the feed is of
-        // Monbooru)
-        bool isOwned(Post post) =>
-            owned.value.contains(post.fileMd5) && !isMonbooruPost(post);
-        final excluded = {
+
+        final never = taste.never;
+        final gone = {
           for (final post in ref.read(favoritePostStateProvider)) post.viewId,
           ...feedback.hiddenKeys,
           for (final it in posts.value) it.viewId,
         };
+        // what's in Monbooru already isn't new (unless the feed is of
+        // Monbooru)
+        bool isWanted(Post post) =>
+            !gone.contains(post.viewId) &&
+            !post.hasAnyTag(never) &&
+            (isMonbooruPost(post) || !owned.value.contains(post.fileMd5));
+        bool isSeen(Post post) => seen.contains(post.viewId, md5: post.fileMd5);
+
         final familiar = <List<Post>>[];
-        final fresher = <List<Post>>[];
-        for (final (i, page) in results.indexed) {
-          for (final post in page) {
-            origin.value.putIfAbsent(post.viewId, () => searched[i].tags);
-          }
-          (searched[i].discovered ? fresher : familiar).add([
-            for (final post in page)
-              if (!isOwned(post) && !excluded.contains(post.viewId)) post,
-          ]);
-        }
-        // a different order each time, so the same tag doesn't always lead
-        familiar.shuffle(random);
-        fresher.shuffle(random);
+        final fresher = [heldBack.value.where(isWanted).toList()];
+        final before = [shownBefore.value.where(isWanted).toList()];
         List<Post> ranked(
           List<List<Post>> pages, {
-          Set<String> without = const {},
+          Iterable<Post> without = const [],
         }) => ForYou.rank(
           pages,
-          weights: weights.value,
+          weights: affinity.value,
           less: taste.less,
-          seen: without,
+          seen: {for (final post in without) post.viewId},
         );
-        // shown before: only when there is hardly anything else
-        final old = {
-          for (final page in [...familiar, ...fresher])
-            for (final post in page)
-              if (seen.contains(post.viewId)) post.viewId,
-        };
-        final newFamiliar = ranked(familiar, without: old);
-        final newFresh = ranked(
-          fresher,
-          without: {...old, for (final post in newFamiliar) post.viewId},
-        );
-        var next = ForYou.interleave(
-          newFamiliar,
-          newFresh,
-          share: _newShare(settingsRepo) / 100,
-        );
-        if (next.length < _minUnseen && old.isNotEmpty) {
-          next = [
-            ...next,
-            ...ranked(
-              [...familiar, ...fresher],
-              without: {for (final post in next) post.viewId},
-            ),
-          ];
+
+        var next = <Post>[];
+        final rounds =
+            1 +
+            (!all && NhentaiJsonParser.isNhentai(server)
+                ? _moreRoundsOnNhentai
+                : _moreRounds);
+        for (var round = 0; round < rounds; round++) {
+          var open = queries.value.where((it) => !it.done).toList();
+          // enough of the discovered tags is waiting already
+          if (fresher.fold(0, (n, it) => n + it.length) >= _enoughHeldBack &&
+              open.any((it) => !it.discovered)) {
+            open = open.where((it) => !it.discovered).toList();
+          }
+          if (open.isEmpty) break;
+          final results = await fetchAll(open, outdated);
+          if (outdated()) return;
+          if (fresh && round == 0) {
+            results.addAll(
+              await discover([for (final (_, page) in results) ...page]),
+            );
+            if (outdated()) return;
+            affinity.value = ForYou.affinity(
+              interests,
+              total: {for (final it in basis.value.all) it.viewId}.length,
+              pages: [for (final (q, page) in results) (q.tags, page)],
+            );
+          }
+          // a different order each time, so the same tag doesn't always lead
+          for (final (q, page) in results..shuffle(random)) {
+            for (final post in page) {
+              origin.value.putIfAbsent(post.viewId, () => q.tags);
+            }
+            final wanted = page.where(isWanted).toList();
+            (q.discovered ? fresher : familiar).add([
+              for (final post in wanted)
+                if (!isSeen(post)) post,
+            ]);
+            before.add(wanted.where(isSeen).toList());
+          }
+          final rankedFamiliar = ranked(familiar);
+          final mixed = ForYou.interleave(
+            rankedFamiliar,
+            ranked(fresher, without: rankedFamiliar),
+            share: share,
+          );
+          next = mixed.posts;
+          heldBack.value = mixed.rest;
+          if (next.length >= _minUnseen) break;
         }
+        // hardly anything new is left: what was held back, then posts shown
+        // before
+        if (next.length < _minUnseen) {
+          final rest = ranked([heldBack.value.where(isWanted).toList()]);
+          final fill = rest.take(_minUnseen - next.length).toList();
+          next = [...next, ...fill];
+          heldBack.value = rest.skip(fill.length).toList();
+        }
+        var again = ranked(before, without: next);
+        if (next.length < _minUnseen) {
+          final fill = again.take(_minUnseen - next.length).toList();
+          next = [...next, ...fill];
+          again = again.skip(fill.length).toList();
+        }
+        shownBefore.value = again;
         posts.value = [...posts.value, ...next];
-        error.value = posts.value.isEmpty;
+        error.value = posts.value.isEmpty && !noInterests.value;
       } finally {
-        if (context.mounted) loading.value = false;
+        if (!outdated()) loading.value = false;
       }
     }
 
@@ -603,7 +692,7 @@ class ForYouPage extends HookConsumerWidget {
                   sliver: Timeline(
                     posts: visible,
                     onShown: (post) {
-                      seen.mark(post.viewId);
+                      seen.mark(post.viewId, md5: post.fileMd5);
                       sources.record(
                         post.viewId,
                         origin.value[post.viewId] ?? const [],

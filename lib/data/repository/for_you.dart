@@ -124,36 +124,134 @@ class ForYou {
   static const _hitBoost = 0.2;
   static const _maxHits = 5;
 
-  /// A tag is searched together with one that is with it in this many liked
-  /// posts.
+  /// How much more an artist, character or series counts than a general
+  /// tag: it says more about what the user likes.
+  static const namedFactor = 2;
+
+  static Iterable<String> _tidy(Iterable<String> tags) =>
+      tags.map((it) => it.trim().toLowerCase());
+
+  /// The artists, characters and series among the tags of [posts].
+  static Set<String> _namedIn(Iterable<Post> posts) => {
+    for (final post in posts) ...[
+      ..._tidy(post.tagsArtist),
+      ..._tidy(post.tagsCharacter),
+      ..._tidy(post.tagsCopyright),
+    ],
+  };
+
+  /// With this many liked posts a tag is one the user knows, or with at
+  /// least [_knownShare] of them.
+  static const _knownMin = 3;
+  static const _knownShare = 0.05;
+
+  /// Tags the user already knows, judged by the [posts] they like: the feed
+  /// doesn't offer them as something new. In a big library nearly every tag
+  /// is in some post, so one or two of many don't count.
+  static Set<String> knownTags(Iterable<Post> posts) {
+    final (:counts, :total) = _count(posts);
+    return {
+      for (final MapEntry(:key, :value) in counts.entries)
+        if (value >= _knownMin || value >= total * _knownShare) key,
+    };
+  }
+
+  /// Two tags are searched together if they are in this many liked posts
+  /// together.
   static const pairMin = 3;
 
-  /// The tag that goes best with [tag] in [posts]: often with it, and not
-  /// so much without it. Only tags of [weights] that aren't [less]; null if
-  /// none is in [pairMin] posts with it.
-  static String? companionOf(
-    String tag,
+  /// A tag that is in this share of another one's posts goes without saying
+  /// there (`animal_ears` with `cat_ears`): both find what one does.
+  static const _impliedShare = 0.9;
+
+  /// For up to [count] of [tags] the tag to search it together with, judged
+  /// by the [posts] the user likes: a character or series with a motif (a
+  /// general tag), or else two motifs. Only tags of [weights] that aren't
+  /// [less], none that goes without saying, and each in one pair only.
+  static Map<String, String> pairs(
+    Iterable<String> tags,
     Iterable<Post> posts, {
     required Map<String, double> weights,
     Set<String> less = const {},
+    int count = 2,
   }) {
-    final together = _count(
-      posts.where((it) => tagsOf(it).contains(tag)),
-    ).counts;
-    final counts = _count(posts).counts;
-    final result = [
-      for (final MapEntry(:key, :value) in together.entries)
-        if (key != tag &&
-            value >= pairMin &&
-            weights.containsKey(key) &&
-            !less.contains(key))
-          (key, value * value / counts[key]!),
-    ]..sort(_byWeight);
-    return result.isEmpty ? null : result.first.$1;
+    final unique = {for (final post in posts) keyOf(post): post}.values;
+    final tagSets = [for (final post in unique) tagsOf(post)];
+    final counts = <String, int>{};
+    for (final tag in tagSets.expand((it) => it)) {
+      counts[tag] = (counts[tag] ?? 0) + 1;
+    }
+    final artists = {for (final post in unique) ..._tidy(post.tagsArtist)};
+    final subjects = {
+      for (final post in unique) ...[
+        ..._tidy(post.tagsCharacter),
+        ..._tidy(post.tagsCopyright),
+      ],
+    };
+
+    final result = <String, String>{};
+    final used = <String>{};
+    final together = <String, Map<String, int>>{};
+    Map<String, int> togetherWith(String tag) => together.putIfAbsent(tag, () {
+      final found = <String, int>{};
+      for (final set in tagSets) {
+        if (!set.contains(tag)) continue;
+        for (final other in set) {
+          found[other] = (found[other] ?? 0) + 1;
+        }
+      }
+      return found;
+    });
+
+    /// The best partner: often with [tag], and not so much without it.
+    String? partnerOf(String tag, {required bool withSubject}) {
+      final found = <(String, double)>[];
+      for (final MapEntry(key: other, value: both) in togetherWith(
+        tag,
+      ).entries) {
+        if (other == tag ||
+            both < pairMin ||
+            used.contains(other) ||
+            artists.contains(other) ||
+            less.contains(other) ||
+            !weights.containsKey(other)) {
+          continue;
+        }
+        final tagIsSubject = subjects.contains(tag);
+        final otherIsSubject = subjects.contains(other);
+        if (tagIsSubject && otherIsSubject) continue;
+        if ((tagIsSubject || otherIsSubject) != withSubject) continue;
+        // the motif may go without saying with the character, or one motif
+        // with the other
+        final limit = tagIsSubject
+            ? counts[tag]!
+            : otherIsSubject
+            ? counts[other]!
+            : min(counts[tag]!, counts[other]!);
+        if (both >= limit * _impliedShare) continue;
+        found.add((other, both * both / counts[other]!));
+      }
+      if (found.isEmpty) return null;
+      return (found..sort(_byWeight)).first.$1;
+    }
+
+    for (final withSubject in [true, false]) {
+      for (final tag in tags) {
+        if (result.length >= count) return result;
+        if (used.contains(tag) || artists.contains(tag)) continue;
+        final partner = partnerOf(tag, withSubject: withSubject);
+        if (partner == null) continue;
+        result[tag] = partner;
+        used.addAll([tag, partner]);
+      }
+    }
+    return result;
   }
 
   /// Tags with their weight, most first: how many of [posts] have them.
-  /// [blocked] tags are left out.
+  /// [blocked] tags are left out, artists, characters and series count
+  /// [namedFactor] times as much, and tags that found posts the user liked
+  /// ([hits]) up to twice as much.
   ///
   /// The [taste] adjusts that. Posts marked as not interesting count
   /// against their tags in proportion: a tag in `n` liked and `d` such
@@ -175,6 +273,7 @@ class ForYou {
         blocked.contains(tag) ||
         taste.never.contains(tag) ||
         taste.more.contains(tag);
+    final named = _namedIn(posts);
     final result = <(String, double)>[];
     for (final MapEntry(:key, :value) in counts.entries) {
       if (value < minCount ||
@@ -186,7 +285,8 @@ class ForYou {
           value *
           value /
           (value + (taste.disliked[key] ?? 0)) *
-          (1 + _hitBoost * min(hits[key] ?? 0, _maxHits));
+          (1 + _hitBoost * min(hits[key] ?? 0, _maxHits)) *
+          (named.contains(key) ? namedFactor : 1);
       final less = taste.less.contains(key);
       result.add((key, less ? weight * lessFactor : weight));
     }
@@ -272,15 +372,59 @@ class ForYou {
     return picked;
   }
 
+  /// How much each tag of [interests] (from [total] liked posts) says about
+  /// the user's taste, to rank posts by ([score]): how much more often it is
+  /// in what they like than in what the searches found anyway ([pages], each
+  /// with the tags it was searched with). So a favorite artist counts a lot
+  /// and `long_hair`, common everywhere, next to nothing.
+  static Map<String, double> affinity(
+    List<(String, double)> interests, {
+    required int total,
+    required Iterable<(List<String>, List<Post>)> pages,
+  }) {
+    final all = <String, int>{};
+    var posts = 0;
+    // a search's own tags are in all of its posts, which says nothing
+    final own = <String, ({int posts, int having})>{};
+    for (final (searched, page) in pages) {
+      posts += page.length;
+      final counts = <String, int>{};
+      for (final tag in page.expand(tagsOf)) {
+        counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+      for (final MapEntry(:key, :value) in counts.entries) {
+        all[key] = (all[key] ?? 0) + value;
+      }
+      for (final tag in searched) {
+        final before = own[tag] ?? (posts: 0, having: 0);
+        own[tag] = (
+          posts: before.posts + page.length,
+          having: before.having + (counts[tag] ?? 0),
+        );
+      }
+    }
+    final result = <String, double>{};
+    for (final (tag, weight) in interests) {
+      final mine = own[tag] ?? (posts: 0, having: 0);
+      final having = (all[tag] ?? 0) - mine.having;
+      // smoothed: with few posts, a tag that isn't there isn't rare yet
+      final usual = (having + 0.5) / (posts - mine.posts + 50);
+      final lift = weight / max(total, 1) / usual;
+      if (lift <= 1) continue;
+      // one or two posts are little to go by
+      result[tag] = (log(1 + lift) / ln2 - 1) * weight / (weight + 2);
+    }
+    return result;
+  }
+
   /// How many of a post's tags count for its [score], the strongest ones.
   static const _scoreTags = 6;
 
   /// How much of its score a post with a tag the user wants less of keeps.
   static const _lessPostFactor = 0.5;
 
-  /// How well [post] as a whole fits the user: the roots of the weights
-  /// ([weights]: [interests] as a map) of its strongest tags, so several
-  /// matching tags beat a single strong one. A [less] tag adds nothing and
+  /// How well [post] as a whole fits the user: the sum of the [weights]
+  /// ([affinity]) of its strongest tags. A [less] tag adds nothing and
   /// lowers the score.
   static double score(
     Post post, {
@@ -290,7 +434,7 @@ class ForYou {
     final tags = tagsOf(post);
     final matches = [
       for (final tag in tags)
-        if (!less.contains(tag)) sqrt(weights[tag] ?? 0),
+        if (!less.contains(tag)) weights[tag] ?? 0.0,
     ]..sort((a, b) => b.compareTo(a));
     final sum = matches.take(_scoreTags).fold(0.0, (a, b) => a + b);
     return tags.any(less.contains) ? sum * _lessPostFactor : sum;
@@ -360,29 +504,27 @@ class ForYou {
   static const discoveryShare = 0.2;
 
   /// [familiar] posts with [fresh] ones (of discovered tags) spread among
-  /// them: at least [share] of the feed while there are any, so
-  /// ranking by taste doesn't push the new things to the end. With more of
-  /// them they are spread evenly.
-  static List<Post> interleave(
+  /// them, so ranking by taste doesn't push the new things to the end:
+  /// [share] of the feed, as long as there are enough of both. The fresh
+  /// ones too many for that are the `rest`.
+  static ({List<Post> posts, List<Post> rest}) interleave(
     List<Post> familiar,
     List<Post> fresh, {
     double share = discoveryShare,
   }) {
-    final total = familiar.length + fresh.length;
-    if (total == 0) return const [];
-    final part = max(share, fresh.length / total);
     final result = <Post>[];
     var f = 0;
     var n = 0;
-    while (result.length < total) {
-      final due = n < ((result.length + 1) * part + 1e-9).floor();
-      if (n < fresh.length && (due || f >= familiar.length)) {
+    while (true) {
+      final due = n < ((result.length + 1) * share + 1e-9).floor();
+      if (due && n < fresh.length) {
         result.add(fresh[n++]);
-      } else {
+      } else if (f < familiar.length) {
         result.add(familiar[f++]);
+      } else {
+        return (posts: result, rest: fresh.sublist(n));
       }
     }
-    return result;
   }
 
   /// A discovered tag needs this many posts of the feed.
@@ -404,18 +546,9 @@ class ForYou {
   }) {
     final unique = {for (final post in results) keyOf(post): post}.values;
     final counts = <String, int>{};
-    final named = <String>{};
-    for (final post in unique) {
-      for (final tag in tagsOf(post)) {
-        counts[tag] = (counts[tag] ?? 0) + 1;
-      }
-      named.addAll(
-        [
-          ...post.tagsArtist,
-          ...post.tagsCharacter,
-          ...post.tagsCopyright,
-        ].map((it) => it.trim().toLowerCase()),
-      );
+    final named = _namedIn(unique);
+    for (final tag in unique.expand(tagsOf)) {
+      counts[tag] = (counts[tag] ?? 0) + 1;
     }
     final total = unique.length;
     final result = [
@@ -424,7 +557,7 @@ class ForYou {
             !known.contains(key) &&
             !exclude.contains(key) &&
             !(total >= _commonSample && value > total * _discoverCommonShare))
-          (key, named.contains(key) ? value * 2 : value),
+          (key, named.contains(key) ? value * namedFactor : value),
     ];
     return result..sort(_byWeight);
   }

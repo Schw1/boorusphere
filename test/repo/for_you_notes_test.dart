@@ -13,26 +13,49 @@ Post _post(int id, List<String> tags, {String server = 'Danbooru'}) =>
 
 void main() {
   group('ForYou', () {
-    test('companion: the tag that goes best with another', () {
+    Map<String, double> all(List<Post> posts) => {
+      for (final post in posts)
+        for (final tag in post.tags) tag: 1,
+    };
+
+    test('pairs: a character with a motif, not with its series', () {
       final posts = [
-        for (var i = 0; i < 4; i++) _post(i, ['miku', 'twintails', 'smile']),
-        for (var i = 4; i < 12; i++) _post(i, ['smile']),
+        for (var i = 0; i < 10; i++)
+          Post(
+            id: i,
+            serverId: 'Danbooru',
+            tags: ['miku', 'vocaloid', 'aqua_hair', if (i < 7) 'twintails'],
+            tagsCharacter: const ['miku'],
+            tagsCopyright: const ['vocaloid'],
+          ),
+        for (var i = 10; i < 20; i++) _post(i, ['smile', 'twintails']),
       ];
-      const weights = {'miku': 1.0, 'twintails': 1.0, 'smile': 1.0};
-      expect(ForYou.companionOf('miku', posts, weights: weights), 'twintails');
+      final weights = all(posts);
+      // aqua_hair goes without saying with her
+      expect(ForYou.pairs(['miku'], posts, weights: weights), {
+        'miku': 'twintails',
+      });
+      // also the other way round, and never the same pair twice
+      expect(ForYou.pairs(['twintails', 'miku'], posts, weights: weights), {
+        'twintails': 'miku',
+      });
       expect(
-        ForYou.companionOf(
-          'miku',
-          posts,
-          weights: weights,
-          less: {'twintails', 'smile'},
-        ),
-        isNull,
+        ForYou.pairs(['miku'], posts, weights: weights, less: {'twintails'}),
+        isEmpty,
       );
-      expect(
-        ForYou.companionOf('miku', posts.take(2), weights: weights),
-        isNull,
-      );
+      expect(ForYou.pairs(['miku'], posts.take(2), weights: weights), isEmpty);
+    });
+
+    test('pairs: two motifs only if they are not the same thing', () {
+      final posts = [
+        for (var i = 0; i < 5; i++)
+          _post(i, ['cat_ears', 'animal_ears', if (i < 4) 'maid']),
+        for (var i = 5; i < 9; i++) _post(i, ['animal_ears', 'maid']),
+        for (var i = 9; i < 12; i++) _post(i, ['cat_ears', 'animal_ears']),
+      ];
+      expect(ForYou.pairs(['cat_ears'], posts, weights: all(posts)), {
+        'cat_ears': 'maid',
+      });
     });
 
     test('interests: tags that found liked posts weigh more', () {
@@ -44,8 +67,65 @@ void main() {
       expect(ForYou.interests(posts, hits: {'b': 50}).first.$2, 4);
     });
 
-    test('score: several matches beat one, "less" lowers it', () {
-      const weights = {'a': 9.0, 'b': 4.0, 'c': 4.0};
+    test('interests: a character counts double', () {
+      final posts = [
+        const Post(
+          id: 1,
+          serverId: 'Danbooru',
+          tags: ['miku', 'smile'],
+          tagsCharacter: ['miku'],
+        ),
+      ];
+      expect(ForYou.interests(posts), [('miku', 2.0), ('smile', 1.0)]);
+    });
+
+    test('known: in a big library, one or two posts are not enough', () {
+      final posts = [
+        for (var i = 0; i < 100; i++)
+          _post(i, ['often', if (i < 3) 'three', if (i < 2) 'two']),
+      ];
+      expect(ForYou.knownTags(posts), {'often', 'three'});
+      // of a few posts, each counts
+      expect(ForYou.knownTags(posts.take(10)), {'often', 'three', 'two'});
+    });
+
+    test('affinity: a favorite artist says more than a common tag', () {
+      const common = ['long_hair', 'smile', 'blush', 'shirt', 'sky', 'hat'];
+      final interests = [
+        for (final tag in common) (tag, 250.0),
+        ('artist', 24.0),
+        ('maid', 15.0),
+      ];
+      final weights = ForYou.affinity(
+        interests,
+        total: 600,
+        pages: [
+          // the artist's own search doesn't make them a common tag
+          (
+            ['artist'],
+            [
+              for (var i = 0; i < 100; i++)
+                _post(i, ['artist', if (i.isEven) ...common]),
+            ],
+          ),
+          (
+            ['other'],
+            [
+              for (var i = 100; i < 700; i++)
+                _post(i, ['other', if (i.isEven) ...common]),
+            ],
+          ),
+        ],
+      );
+      double of(List<String> tags) =>
+          ForYou.score(_post(1, tags), weights: weights);
+      expect(of(common), 0);
+      expect(of(['artist']), greaterThan(of(['maid'])));
+      expect(of(['artist', 'maid', ...common]), greaterThan(of(['artist'])));
+    });
+
+    test('score: matches add up, "less" lowers it', () {
+      const weights = {'a': 3.0, 'b': 2.0, 'c': 2.0};
       double of(List<String> tags, {Set<String> less = const {}}) =>
           ForYou.score(_post(1, tags), weights: weights, less: less);
       expect(of(['a']), 3);
@@ -69,18 +149,31 @@ void main() {
       expect(ranked.map((it) => it.id), [11, 0, 1, 2, 3, 10]);
     });
 
-    test('interleave: a fixed share of discovered posts', () {
+    test('interleave: never more than the share of discovered posts', () {
       List<Post> from(int start, int count) => [
         for (var i = 0; i < count; i++) _post(start + i, []),
       ];
-      final ids = ForYou.interleave(
-        from(0, 8),
-        from(100, 2),
-      ).map((it) => it.id).toList();
-      expect(ids, [0, 1, 2, 3, 100, 4, 5, 6, 7, 101]);
-      expect(ForYou.interleave(from(0, 2), const []), hasLength(2));
-      expect(ForYou.interleave(const [], from(100, 2)), hasLength(2));
-      expect(ForYou.interleave(const [], const []), isEmpty);
+      List<int> ids(List<Post> posts) => [for (final it in posts) it.id];
+
+      final even = ForYou.interleave(from(0, 8), from(100, 2));
+      expect(ids(even.posts), [0, 1, 2, 3, 100, 4, 5, 6, 7, 101]);
+      expect(even.rest, isEmpty);
+
+      for (final percent in [0, 5, 10, 15, 20, 35, 50]) {
+        final (:posts, :rest) = ForYou.interleave(
+          from(0, 100),
+          from(1000, 400),
+          share: percent / 100,
+        );
+        final fresh = posts.where((it) => it.id >= 1000).length;
+        expect(fresh / posts.length, closeTo(percent / 100, 0.01));
+        expect(fresh + rest.length, 400);
+      }
+
+      expect(ForYou.interleave(from(0, 2), const []).posts, hasLength(2));
+      final onlyNew = ForYou.interleave(const [], from(100, 2));
+      expect(onlyNew.posts, isEmpty);
+      expect(onlyNew.rest, hasLength(2));
     });
 
     test('tags of a post', () {

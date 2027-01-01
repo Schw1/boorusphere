@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:hive_ce/hive.dart';
 
 /// Which searched tags brought the posts the "For you" feed showed (by
@@ -12,7 +14,8 @@ class ForYouSources {
 
   static const boxName = 'for_you_sources';
 
-  /// How many posts are remembered; the oldest go first.
+  /// How many posts are remembered; the oldest go first, but none the user
+  /// liked (see [hits]), so what the feed learned stays.
   static const limit = 3000;
 
   /// Entries collected before they are written by themselves.
@@ -20,6 +23,7 @@ class ForYouSources {
 
   final Box<String>? _box;
   final _pending = <String, String>{};
+  Set<String> _liked = const {};
 
   static Future<void> openBox() => Hive.openBox<String>(boxName);
 
@@ -37,8 +41,10 @@ class ForYouSources {
     if (_pending.length >= _batch) flush();
   }
 
-  /// For each tag, how many of the [liked] posts were found with it.
+  /// For each tag, how many of the [liked] posts were found with it. Their
+  /// entries are kept from now on.
   Map<String, int> hits(Set<String> liked) {
+    _liked = liked;
     final result = <String, int>{};
     for (final key in liked) {
       for (final tag in tagsOf(key)) {
@@ -57,10 +63,14 @@ class ForYouSources {
     _pending.removeWhere((key, _) => entries.containsKey(key));
     await written;
     if (box.length <= limit) return;
-    int timeOf(Object? key) =>
-        int.tryParse(box.get(key)?.split('\n').first ?? '') ?? 0;
-    final byTime = [...box.keys]
-      ..sort((a, b) => timeOf(b).compareTo(timeOf(a)));
-    await box.deleteAll(byTime.skip(limit));
+    final byTime = [
+      for (final key in box.keys)
+        if (!_liked.contains(key)) (key, _timeOf(box.get(key))),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    final kept = max(0, limit - (box.length - byTime.length));
+    await box.deleteAll(byTime.skip(kept).map((it) => it.$1));
   }
+
+  static int _timeOf(String? raw) =>
+      int.tryParse(raw?.split('\n').first ?? '') ?? 0;
 }

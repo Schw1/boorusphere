@@ -90,4 +90,19 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(result, isEmpty);
   });
+
+  testWidgets('a slow page does not cost the others', (tester) async {
+    List<Post>? result;
+    unawaited(
+      MonbooruLibrary.sample(
+        [_a],
+        rating: BooruRating.all,
+        fetch: (server, option, n) async => n == 5
+            ? await Completer<Iterable<Post>>().future
+            : [Post(id: n, serverId: server.id)],
+      ).then((it) => result = it),
+    );
+    await tester.pump(MonbooruLibrary.timeout + const Duration(seconds: 1));
+    expect(result, hasLength(5));
+  });
 }
