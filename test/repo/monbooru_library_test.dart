@@ -27,19 +27,17 @@ void main() {
       fetch: fetch,
       random: Random(1),
     );
-    // 300 posts in pages of 100, split over two servers: 2 pages each
+    // 600 posts in pages of 100, split over two servers: 3 pages each
     expect(asked.map((it) => (it.$1, it.$3)), [
-      ('A', 0),
-      ('A', 1),
-      ('B', 0),
-      ('B', 1),
+      for (final server in ['A', 'B'])
+        for (var n = 0; n < 3; n++) (server, n),
     ]);
     expect(asked.map((it) => it.$2).toSet(), hasLength(1));
     final option = asked.first.$2;
     expect(option.random, isTrue);
     expect(option.limit, MonbooruLibrary.pageSize);
     expect(option.searchRating, BooruRating.all);
-    expect(posts, hasLength(4));
+    expect(posts, hasLength(6));
 
     // kept: not fetched again
     asked.clear();

@@ -239,14 +239,9 @@ void main() {
         of: find.byType(BottomSheet),
         matching: find.text(text),
       );
-      expect(inSheet('More like this'), findsOneWidget);
-      expect(inSheet('cat_ears'), findsOneWidget);
-      expect(inSheet('Less of this'), findsOneWidget);
-      expect(inSheet('glasses'), findsOneWidget);
-      expect(inSheet('Never shown'), findsOneWidget);
-      expect(inSheet('scarf'), findsOneWidget);
       expect(inSheet('Learned from 1 post'), findsOneWidget);
       expect(inSheet('1 with a thumbs up'), findsOneWidget);
+      expect(inSheet('New discoveries: 20 %'), findsOneWidget);
       // further down the sheet
       Future<void> scrollTo(Finder finder) => tester.scrollUntilVisible(
         finder,
@@ -256,6 +251,13 @@ void main() {
           matching: find.byType(Scrollable),
         ),
       );
+      await scrollTo(inSheet('Never shown'));
+      expect(inSheet('More like this'), findsOneWidget);
+      expect(inSheet('cat_ears'), findsOneWidget);
+      expect(inSheet('Less of this'), findsOneWidget);
+      expect(inSheet('glasses'), findsOneWidget);
+      expect(inSheet('Never shown'), findsOneWidget);
+      expect(inSheet('scarf'), findsOneWidget);
       // in three posts with a thumbs down, in none that is liked
       await scrollTo(inSheet('muscular'));
       expect(inSheet('Often in your thumbs down'), findsOneWidget);
