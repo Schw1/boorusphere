@@ -63,7 +63,7 @@ Settings → Backup and Restore → **Automatic backup**. iOS gives apps no reli
 
 ## Random order
 
-The search option bar has a **random** toggle next to the rating filter. It applies from the next search and is translated per engine: `order:random` (Danbooru, Moebooru, e621, Shimmie), `sort:random` (Gelbooru, Safebooru, Szurubooru), `sf=random` (Philomena), and `sort=random&seed=…` for Monbooru, whose seed keeps paging free of repeats. On the other engines later pages are drawn independently, so already loaded posts are skipped.
+The search option bar has a **random** toggle next to the rating filter. It applies from the next search and is translated per engine: `order:random` (Danbooru, Moebooru, e621, Shimmie), `sort:random` (Gelbooru, Safebooru, Szurubooru), `sf=random` (Philomena), and `sort=random&seed=…` for Monbooru, whose seed keeps paging free of repeats. On the other engines later pages are drawn independently, so already loaded posts are skipped. Danbooru is asked for `random:<count>` first: `order:random` has its database sort everything that was found, and it gives up on bigger searches with HTTP 500. If that finds nothing or fails, `order:random` follows.
 
 ## Server icons
 

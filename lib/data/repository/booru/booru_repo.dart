@@ -12,6 +12,7 @@ import 'package:boorusphere/presentation/provider/booru/suggestion_state.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/utils/logger.dart';
 import 'package:dio/dio.dart';
+import 'package:dio_smart_retry/dio_smart_retry.dart';
 import 'package:logging/logging.dart';
 
 class BooruRepo implements ImageboardRepo {
@@ -36,7 +37,11 @@ class BooruRepo implements ImageboardRepo {
   @override
   final Server server;
 
-  Future<Response> _request(String url, BooruParser parser) {
+  Future<Response> _request(
+    String url,
+    BooruParser parser, {
+    bool retry = true,
+  }) {
     return client.get(
       url,
       options: _opt.copyWith(
@@ -44,7 +49,7 @@ class BooruRepo implements ImageboardRepo {
           ...parser.headers,
           ...ServerAuthStore.headersFor(server, url),
         },
-      ),
+      )..disableRetry = !retry,
     );
   }
 
@@ -109,6 +114,11 @@ class BooruRepo implements ImageboardRepo {
       if (option.random) return _nhentaiRandomPage(own, option, index);
     }
 
+    if (option.random && server.hasQuickRandom) {
+      final posts = await _quickRandomPage(own, option);
+      if (posts.isNotEmpty) return posts;
+    }
+
     final res = await _request(
       server.searchUrlOf(option, page: index + own.pageOffset),
       own,
@@ -120,6 +130,29 @@ class BooruRepo implements ImageboardRepo {
       (id) => server.copyWith(searchParserId: id),
     );
     return parser.parsePage(server, res).toSet();
+  }
+
+  /// Random posts the quick way ([Server.hasQuickRandom]); none if that
+  /// doesn't work: for rare tags it can take longer than sorting them, and
+  /// other servers with Danbooru's API may not know it.
+  Future<Set<Post>> _quickRandomPage(
+    BooruParser parser,
+    PageOption option,
+  ) async {
+    try {
+      final res = await _request(
+        server.searchUrlOf(option, page: 1, quickRandom: true),
+        parser,
+        retry: false,
+      );
+      if (!parser.canParsePage(res)) return const {};
+      return parser.parsePage(server, res).toSet();
+    } on DioException catch (e) {
+      // not reachable: asking in another way doesn't help
+      if (e.type != DioExceptionType.badResponse) rethrow;
+      _log.w('getPage(${server.name}): no quick random: ${e.message}');
+      return const {};
+    }
   }
 
   Future<Set<Post>> _nhentaiRandomPage(

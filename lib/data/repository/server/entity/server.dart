@@ -33,7 +33,13 @@ abstract class Server with _$Server {
       // nhentai: suggestions from the downloaded tag list (NhentaiTags)
       NhentaiJsonParser.isNhentai(this);
 
-  String searchUrlOf(PageOption option, {required int page}) {
+  /// With [quickRandom], a random order is asked for the quick way
+  /// ([hasQuickRandom]).
+  String searchUrlOf(
+    PageOption option, {
+    required int page,
+    bool quickRandom = false,
+  }) {
     final query = option.query.trim();
     var tags = query.isEmpty ? Server.defaultTag : query;
     if (searchUrl.contains('api/v2/search')) {
@@ -77,6 +83,15 @@ abstract class Server with _$Server {
       final sort = _sortOrder(option.sort);
       tags += sort.tag;
       extraParams += sort.params;
+    }
+    if (option.random && quickRandom && hasQuickRandom) {
+      // Each request draws anew; there is no second page of a draw.
+      return _fill(
+        '$homepage/$searchUrl$urlSuffix',
+        tags: '${tags.trim()} random:${option.limit}',
+        option: option,
+        page: 1,
+      );
     }
     if (option.random) {
       final random = _randomOrder(option.seed);
@@ -132,6 +147,11 @@ abstract class Server with _$Server {
     // Danbooru, Moebooru, e621, Shimmie
     _ => (tag: ' order:random', params: ''),
   };
+
+  /// Danbooru can draw a few random posts (`random:40`). `order:random` has
+  /// it sort everything that was found instead, which its database gives up
+  /// on for bigger searches (HTTP 500).
+  bool get hasQuickRandom => _engine == 'danbooru';
 
   static final _typedOrder = RegExp(
     r'(^|\s)-?(order|sort|ordpool):',
