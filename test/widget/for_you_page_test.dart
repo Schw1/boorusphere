@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
@@ -24,8 +23,11 @@ import 'package:boorusphere/presentation/screens/for_you/for_you_page.dart';
 import 'package:boorusphere/presentation/screens/for_you/similar_page.dart';
 import 'package:boorusphere/presentation/screens/home/search_session.dart';
 import 'package:boorusphere/presentation/screens/post/post_reasons.dart';
+import 'package:boorusphere/presentation/screens/post/post_viewer.dart';
+import 'package:boorusphere/presentation/utils/extensions/post.dart';
 import 'package:boorusphere/presentation/widgets/timeline/timeline.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:mocktail/mocktail.dart';
@@ -61,6 +63,11 @@ class _BlockedTags extends TagsBlockerState {
 }
 
 class _Box extends Mock implements Box<String> {}
+
+class _Env extends FakeEnvRepo {
+  @override
+  int get sdkVersion => 99;
+}
 
 typedef _Answer = Future<List<Post>> Function(PageOption option, int page);
 
@@ -147,7 +154,7 @@ void main() {
       overrides: [
         serverStateProvider.overrideWith(() => _Servers(server)),
         imageboardRepoProvider.overrideWith((ref, _) => repo),
-        envRepoProvider.overrideWithValue(FakeEnvRepo()),
+        envRepoProvider.overrideWithValue(_Env()),
         settingsRepoProvider.overrideWithValue(settings),
         favoritePostRepoProvider.overrideWithValue(
           FakeFavoritesRepo(favorites),
@@ -538,6 +545,47 @@ void main() {
     expect([
       for (var i = 0; i < 5; i++) seen.contains('${1000 + i}-D'),
     ], everyElement(isTrue));
+  });
+
+  testWidgets('the post viewer: a button for the versions, and more posts', (
+    tester,
+  ) async {
+    // the viewer keeps the screen on
+    const codec = StandardMessageCodec();
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+      (_) async => codec.encodeMessage(<Object?>[null]),
+    );
+    await open(
+      tester,
+      favorites: catGirls,
+      answer: (option, page) async => [
+        if (page < 3)
+          for (var i = 0; i < 40; i++)
+            post(idOf(option, page, i), const ['cat_girl']).copyWith(
+              // the first five of a page are one picture
+              parentId: i < 5 ? idOf(option, page, 0) : 0,
+            ),
+      ],
+    );
+    final before = shown(tester).length;
+    final tile = find.byWidgetPredicate(
+      (it) => it is Hero && it.tag == shown(tester).first.viewId,
+    );
+    await tester.tap(tile);
+    await settle(tester);
+    expect(find.text('#1 of $before'), findsOneWidget);
+    Finder inViewer(Finder finder) =>
+        find.descendant(of: find.byType(PostViewer), matching: finder);
+    expect(inViewer(find.text('+4')), findsOneWidget);
+    expect(inViewer(find.byTooltip('More like this')), findsOneWidget);
+
+    await loadMore(tester);
+    await settle(tester);
+    final after = shown(tester).length;
+    expect(after, greaterThan(before));
+    expect(find.text('#1 of $after'), findsOneWidget);
+    await leave(tester);
   });
 
   group('artists', () {

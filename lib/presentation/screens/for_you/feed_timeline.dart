@@ -97,6 +97,13 @@ class FeedTimeline extends HookConsumerWidget {
     final variants = PostVariants.collapse(_wanted(ref));
     final tiles = [for (final it in variants) it.post];
     final byPost = {for (final it in variants) it.post.viewId: it};
+    final byPostNotifier = useMemoized(
+      () => ValueNotifier<Map<String, PostVariants>>(const {}),
+    );
+    useEffect(() => byPostNotifier.dispose, [byPostNotifier]);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) byPostNotifier.value = byPost;
+    });
 
     useEffect(() {
       final index = variants.indexWhere(
@@ -138,6 +145,7 @@ class FeedTimeline extends HookConsumerWidget {
           (ref) => TimelineController(
             scrollController: scrollController,
             onLoadMore: () => loadMore.value(),
+            variants: byPostNotifier,
           ),
         ),
       ],

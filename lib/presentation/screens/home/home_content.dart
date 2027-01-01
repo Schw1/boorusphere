@@ -56,6 +56,7 @@ class HomeContent extends HookConsumerWidget {
     final scrollController = timelineController.scrollController;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) timelineController.variants.value = variants;
       if (!scrollController.hasClients ||
           pageState is DataFetchResult ||
           pageState is LoadingFetchResult) {

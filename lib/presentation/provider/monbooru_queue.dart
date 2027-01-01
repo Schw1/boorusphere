@@ -335,43 +335,51 @@ class MonbooruQueue {
   /// Sends [posts], leaving out those the duplicate check finds in
   /// Monbooru. Once Monbooru can't be reached, the rest goes unchecked
   /// (monloader skips duplicates itself): each try would take until its
-  /// time limit. [onProgress] gets the number of posts handed over so far.
+  /// time limit. Returns once the last job is done, which may take minutes;
+  /// until it is their turn the posts already count as being sent, so they
+  /// can't be sent twice meanwhile.
   Future<MonbooruBatchReport> sendAll(
     List<Post> posts,
-    Iterable<Server> servers, {
-    void Function(int sent, int total)? onProgress,
-  }) async {
-    final toSend = <Post>[];
-    var alreadyThere = 0;
-    var canCheck = true;
+    Iterable<Server> servers,
+  ) async {
+    final wanted = <Post>[];
     for (final post in posts) {
       final state = stateOf(post);
-      if (state.isInMonbooru || state.isBusy) {
-        alreadyThere++;
-        continue;
-      }
+      if (state.isInMonbooru || state.isBusy) continue;
+      _set(post, const MonbooruPostState(MonbooruPostStatus.sending));
+      wanted.add(post);
+    }
+
+    final toSend = <Post>[];
+    var canCheck = true;
+    for (final post in wanted) {
       final lookup = canCheck ? await _check(post, servers) : _unknown;
       canCheck = canCheck && !lookup.unreachable;
       if (lookup.found ?? false) {
-        alreadyThere++;
+        _set(post, const MonbooruPostState(MonbooruPostStatus.present));
       } else {
         toSend.add(post);
       }
     }
+    final alreadyThere = posts.length - toSend.length;
 
     final reports = <Future<MonbooruSendReport>>[];
     MonbooruError? firstError;
-    var sent = 0;
     for (final post in toSend) {
       final completer = Completer<MonbooruSendReport>();
       reports.add(completer.future);
       final error = await send(post, onReport: completer.complete);
       firstError ??= error;
-      onProgress?.call(++sent, toSend.length);
       // monloader not set up or unreachable: the rest would fail the same.
       if (error != null &&
           error.kind != MonbooruErrorKind.noUrl &&
           error.kind != MonbooruErrorKind.http) {
+        for (final post in toSend.skip(reports.length)) {
+          _set(
+            post,
+            MonbooruPostState(MonbooruPostStatus.failed, error: error),
+          );
+        }
         break;
       }
     }

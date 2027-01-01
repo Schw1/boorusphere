@@ -13,7 +13,10 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 - **For you: artists:** a new tab shows the newest posts of artists you like (two posts or more) or follow, with a number when there are new ones since your last visit. Follow an artist in the details of a post or by name, or hide one. Your choices are part of the backup.
 - **For you: learns better:** recent likes count up to twice as much as those from a year ago, and downloads count as likes now.
 - **For you: why:** the details of a post tell which tags it was found with and why it fits, each with more, less or never.
-- **Versions of a picture** (with and without text, other outfits …) are one tile with "+4" in For you, if the booru links them to each other. Tap the number to see all of them. For searches, turn it on with "Group versions of a picture" in the settings.
+- **Versions of a picture** (with and without text, other outfits …) are one tile with "+4" in For you, if the booru links them to each other. Tap the number to see all of them, on the tile or at the side of the opened picture. For searches, turn it on with "Group versions of a picture" in the settings.
+- **Way back:** a search opened from For you, the details of a post or another search has a back button next to the search field. On iOS, a swipe from the left edge goes back as well.
+- **Monbooru, several posts:** the selection is free again right after sending; you can go on and select the next posts while monloader is still working. A message tells the result once all of them are done.
+- **Fix:** paging through posts of For you goes on with the posts loaded meanwhile, instead of stopping at the end of those there when the post was opened.
 - **Fix: endless loading:** with many blocked tags, or posts that are already shown, loading could stay on the spinner forever. After four such pages in a row the app now says so and offers to keep looking. Unblocking a tag also brings back the posts that were skipped.
 - **Fix: servers that don't answer:** requests to boorus now have a time limit (10 s to connect, 20 s without an answer) instead of loading for minutes or forever. The error says which server didn't answer.
 - **Fix: refreshing while more loads:** results of the old list no longer end up in the new one.

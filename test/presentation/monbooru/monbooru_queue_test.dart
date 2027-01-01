@@ -376,6 +376,30 @@ void main() {
       expect(report.added, 3);
     });
 
+    test('posts of a batch are not sent twice meanwhile', () async {
+      final sent = <int>[];
+      final gate = Completer<void>();
+      final q = queue(
+        sender: (post) async {
+          sent.add(post.id);
+          await gate.future;
+          return const MonbooruSendResult.queued(7);
+        },
+      );
+      final first = q.sendAll([_post(1), _post(2)], const []);
+      // still waiting for its turn, but taken
+      expect(q.stateOf(_post(2)).isBusy, isTrue);
+      final second = q.sendAll([_post(2), _post(3)], const []);
+      await pumpEventQueue();
+      gate.complete();
+
+      expect((await first).added, 2);
+      final report = await second;
+      expect(report.added, 1);
+      expect(report.alreadyThere, 1);
+      expect(sent, unorderedEquals([1, 2, 3]));
+    });
+
     test('batch stops when monloader is not set up', () async {
       final q = queue(
         sender: (_) async => const MonbooruSendResult.failed(
@@ -385,6 +409,10 @@ void main() {
       final report = await q.sendAll([_post(1), _post(2), _post(3)], []);
       expect(report.error?.kind, MonbooruErrorKind.notConfigured);
       expect(report.failed, 3);
+      // none is left as being sent
+      for (final id in [1, 2, 3]) {
+        expect(q.stateOf(_post(id)).status, MonbooruPostStatus.failed);
+      }
     });
   });
 

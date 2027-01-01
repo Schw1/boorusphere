@@ -322,7 +322,10 @@
       "unconfirmed": "Sent to monloader. No result to show (the token needs read scope, or the job is still running)."
     },
     "batch": {
-      "sending": "Sending ${sent}/${total} to Monbooru…",
+      "started": {
+        "one": "Sending ${n} post to Monbooru…",
+        "other": "Sending ${n} posts to Monbooru…"
+      },
       "added": "${n} added",
       "already_there": "${n} already in Monbooru",
       "skipped": "${n} skipped",
@@ -339,8 +342,7 @@
       "count": "${n} selected",
       "select_all": "Select all",
       "clear": "Clear selection",
-      "send": "Send to Monbooru",
-      "sending": "Sending…"
+      "send": "Send to Monbooru"
     },
     "history": {
       "title": "Monbooru history",

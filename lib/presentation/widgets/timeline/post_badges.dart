@@ -29,9 +29,25 @@ class PostBadge extends StatelessWidget {
   );
 }
 
-/// "+4": how many more versions of the picture there are. Tapping it
-/// searches for all of them, or shows the loaded ones where the booru can't
-/// be asked.
+/// Searches for all versions of a picture, or shows the loaded ones where
+/// the booru can't be asked.
+void openVariants(BuildContext context, WidgetRef ref, PostVariants variants) {
+  final post = variants.post;
+  final server = ref.read(serverStateProvider).findById(post.serverId);
+  final query = server?.childrenQuery(variants.rootId);
+  if (query == null) {
+    PostViewer.open(context, index: 0, posts: variants.all, ofTimeline: false);
+    return;
+  }
+  context.router.push(
+    HomeRoute(
+      session: SearchSession(serverId: post.serverId, query: query),
+    ),
+  );
+}
+
+/// "+4": how many more versions of the picture there are. Tapping it shows
+/// them ([openVariants]).
 class VariantsBadge extends ConsumerWidget {
   const VariantsBadge({super.key, required this.variants});
 
@@ -39,26 +55,11 @@ class VariantsBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final post = variants.post;
-    void open() {
-      final server = ref.read(serverStateProvider).findById(post.serverId);
-      final query = server?.childrenQuery(variants.rootId);
-      if (query == null) {
-        PostViewer.open(context, index: 0, posts: variants.all);
-        return;
-      }
-      context.router.push(
-        HomeRoute(
-          session: SearchSession(serverId: post.serverId, query: query),
-        ),
-      );
-    }
-
     return Tooltip(
       message: context.t.variants.more,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: open,
+        onTap: () => openVariants(context, ref, variants),
         // larger than it looks, so it isn't missed
         child: Padding(
           padding: const EdgeInsets.fromLTRB(0, 0, 14, 14),

@@ -89,7 +89,7 @@ Boorus report a post's file md5 (Danbooru, Gelbooru, Moebooru, e621, Szurubooru,
 
 ### Sending several posts
 
-Long-press a thumbnail in the timeline or in Favorites to start selecting, tap more to add or remove them. The bar on top selects all loaded posts or sends the selection. Posts already in Monbooru (and posts from Monbooru itself) are left out; one message sums up the result.
+Long-press a thumbnail in the timeline or in Favorites to start selecting, tap more to add or remove them. The bar on top selects all loaded posts or sends the selection. Posts already in Monbooru (and posts from Monbooru itself) are left out; sending goes on in the background (the selection is free again at once), and one message sums up the result when all jobs are done.
 
 ## For you
 

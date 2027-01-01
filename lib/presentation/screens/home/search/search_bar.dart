@@ -107,6 +107,7 @@ class HomeSearchBar extends HookConsumerWidget {
                       : const EdgeInsets.fromLTRB(16, 11, 16, 11),
                   child: Row(
                     children: [
+                      if (!searchBar.isOpen) _BackButton(collapsed: collapsed),
                       Stack(
                         alignment: Alignment.center,
                         children: [
@@ -236,6 +237,30 @@ class _Button extends StatelessWidget {
           scale: collapsed ? 0.75 : 1,
           child: child,
         ),
+      ),
+    );
+  }
+}
+
+/// Back to where the search was opened from (For you, the details of a post,
+/// another search …); nothing on the first page. Without it there is no way
+/// back on iOS but the gesture at the edge.
+class _BackButton extends StatelessWidget {
+  const _BackButton({required this.collapsed});
+
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!(ModalRoute.canPopOf(context) ?? false)) {
+      return const SizedBox.shrink();
+    }
+    return Tooltip(
+      message: MaterialLocalizations.of(context).backButtonTooltip,
+      child: _Button(
+        collapsed: collapsed,
+        onTap: () => Navigator.maybePop(context),
+        child: const Icon(Icons.arrow_back_rounded),
       ),
     );
   }

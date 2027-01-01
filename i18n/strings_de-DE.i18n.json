@@ -320,7 +320,10 @@
       "unconfirmed": "An monloader gesendet. Kein Ergebnis verfügbar (der Token braucht Leserecht, oder der Auftrag läuft noch)."
     },
     "batch": {
-      "sending": "Sende ${sent}/${total} an Monbooru…",
+      "started": {
+        "one": "Sende ${n} Post an Monbooru…",
+        "other": "Sende ${n} Posts an Monbooru…"
+      },
       "added": "${n} hinzugefügt",
       "already_there": "${n} schon in Monbooru",
       "skipped": "${n} übersprungen",
@@ -337,8 +340,7 @@
       "count": "${n} ausgewählt",
       "select_all": "Alle auswählen",
       "clear": "Auswahl aufheben",
-      "send": "An Monbooru senden",
-      "sending": "Sende…"
+      "send": "An Monbooru senden"
     },
     "history": {
       "title": "Monbooru-Verlauf",
