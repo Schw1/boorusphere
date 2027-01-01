@@ -119,7 +119,13 @@ Future<String> writeBackupFile(
     if (zip.existsSync()) {
       zip.deleteSync();
     }
-    await File(zipPath).copy(zip.path);
+    try {
+      await File(zipPath).copy(zip.path);
+    } catch (_) {
+      // no half-written file that looks like a backup
+      if (zip.existsSync()) zip.deleteSync();
+      rethrow;
+    }
     await ref.read(sharedStorageHandleProvider).rescan();
     return zip.path;
   } finally {
@@ -181,9 +187,18 @@ class DataBackupState extends _$DataBackupState {
       state = const BackupResult.idle();
       return;
     }
+    await restoreFrom(await picked.readAsBytes(), onConfirm: onConfirm);
+  }
+
+  /// Restores the backup zip in [bytes].
+  @visibleForTesting
+  Future<void> restoreFrom(
+    Uint8List bytes, {
+    Future<bool?> Function()? onConfirm,
+  }) async {
     // Backups are small JSON files: decoding from memory leaves no open file
     // handle behind (archive 4 has no decodeBuffer anymore).
-    final decoder = ZipDecoder().decodeBytes(await picked.readAsBytes());
+    final decoder = ZipDecoder().decodeBytes(bytes);
     if (!decoder.files.any((it) => it.name == '$appId.json')) {
       state = const BackupResult.error();
       return;
@@ -196,9 +211,38 @@ class DataBackupState extends _$DataBackupState {
     }
 
     state = const BackupResult.loading(DataBackupType.restore);
-    final serversBefore = ref.read(serverRepoProvider).servers;
+    final serverRepo = ref.read(serverRepoProvider);
+    final serversBefore = serverRepo.servers;
     var restoredTokens = const <String>{};
-    for (final json in decoder.files) {
+    try {
+      restoredTokens = await _import(decoder.files);
+    } finally {
+      // A server that is gone or now points to another address keeps no
+      // token from before, unless the backup brought one for it. Also after
+      // an error, as the server list may be the new one already.
+      await ServerAuthStore.removeStale(
+        serversBefore,
+        serverRepo.servers,
+        keep: restoredTokens,
+      );
+    }
+
+    _invalidateProviders();
+    // ServerState is keepAlive and only filled by populate() at app start. Android
+    // restarts the app after a restore, iOS cannot, so refill the list here.
+    await ref.read(serverStateProvider.notifier).populate();
+    state = const BackupResult.imported();
+    // restart_app cannot relaunch the app by itself on iOS
+    if (Platform.isAndroid) {
+      await Restart.restartApp();
+    }
+  }
+
+  /// Hands each of the backup's [files] to what it belongs to. Returns the
+  /// ids of the servers that got a token.
+  Future<Set<String>> _import(Iterable<ArchiveFile> files) async {
+    var restoredTokens = const <String>{};
+    for (final json in files) {
       final content = utf8.decode(json.content);
       switch (json.name.replaceAll('.json', '')) {
         case UserServerRepo.key:
@@ -230,33 +274,26 @@ class DataBackupState extends _$DataBackupState {
       }
     }
 
-    // A server that now points to another address keeps no token from
-    // before, unless the backup brought one for it.
-    final moved = ServerAuthStore.movedServers(
-      serversBefore,
-      ref.read(serverRepoProvider).servers,
-    ).difference(restoredTokens);
-    for (final id in moved) {
-      await ServerAuthStore.remove(id);
-    }
-
-    _invalidateProviders();
-    // ServerState is keepAlive and only filled by populate() at app start. Android
-    // restarts the app after a restore, iOS cannot, so refill the list here.
-    await ref.read(serverStateProvider.notifier).populate();
-    state = const BackupResult.imported();
-    // restart_app cannot relaunch the app by itself on iOS
-    if (Platform.isAndroid) {
-      await Restart.restartApp();
-    }
+    return restoredTokens;
   }
 
   Future<void> backup({BackupOption option = const BackupOption()}) async {
     if (!option.isValid()) return;
 
     state = const BackupResult.loading(DataBackupType.backup);
-    final zip = await writeBackupFile(ref, option);
-    state = BackupResult.exported(zip);
+    try {
+      final zip = await writeBackupFile(ref, option);
+      if (ref.mounted) state = BackupResult.exported(zip);
+    } catch (e, s) {
+      // e.g. no space left, or not allowed to write to the folder
+      debugPrint('Backup failed: $e\n$s');
+      if (!ref.mounted) return;
+      state = BackupResult.error(
+        type: DataBackupType.backup,
+        error: e,
+        stackTrace: s,
+      );
+    }
   }
 
   static const appId = 'boorusphere';

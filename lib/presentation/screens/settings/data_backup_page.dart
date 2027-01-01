@@ -78,6 +78,10 @@ class _Content extends ConsumerWidget {
               duration: const Duration(seconds: 2),
             ),
           );
+        case ErrorBackupResult(type: DataBackupType.backup):
+          context.scaffoldMessenger.showSnackBar(
+            SnackBar(content: Text(context.t.dataBackup.backup.failed)),
+          );
         case ErrorBackupResult():
           context.scaffoldMessenger.showSnackBar(
             SnackBar(

@@ -110,6 +110,24 @@ void main() {
       expect(entry.report?.outcome, MonbooruOutcome.duplicate);
     });
 
+    test('looking up stops when monloader is unreachable', () async {
+      for (var id = 1; id <= 3; id++) {
+        await history.record(
+          Post(id: id, serverId: 's'),
+          report: null,
+          jobId: id,
+        );
+      }
+      var asked = 0;
+      await history.lookUpPending(
+        fetchJob: (_) async {
+          asked++;
+          return const MonbooruJobLookup.error(unreachable: true);
+        },
+      );
+      expect(asked, 1);
+    });
+
     test('remove successful ones, keep failed and pending', () async {
       Future<void> add(int id, MonbooruSendReport? report) => history.record(
         Post(id: id, serverId: 's'),

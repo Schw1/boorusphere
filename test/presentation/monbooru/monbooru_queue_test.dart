@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
@@ -34,6 +35,7 @@ class _SearchAdapter implements HttpClientAdapter {
 
   final Set<String> present;
   final requests = <RequestOptions>[];
+  Exception? failure;
 
   @override
   Future<ResponseBody> fetch(
@@ -42,6 +44,7 @@ class _SearchAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (failure case final error?) throw error;
     final q = options.uri.queryParameters['q'] ?? '';
     final hit = present.contains(q.replaceFirst('md5:', ''));
     return ResponseBody.fromString(
@@ -351,6 +354,26 @@ void main() {
       expect(report.alreadyThere, 1);
       expect(report.added, 2);
       expect(report.failed, 0);
+    });
+
+    test('batch stops checking when Monbooru is unreachable', () async {
+      final sent = <int>[];
+      final adapter = _SearchAdapter({_md5a})
+        ..failure = const SocketException('no route');
+      final q = queue(
+        adapter: adapter,
+        sender: (post) async {
+          sent.add(post.id);
+          return const MonbooruSendResult.queued(7);
+        },
+      );
+      final report = await q.sendAll(
+        [_post(1, md5: _md5a), _post(2, md5: _md5b), _post(3, md5: _md5b)],
+        [_monbooru],
+      );
+      expect(adapter.requests, hasLength(1));
+      expect(sent, [1, 2, 3]);
+      expect(report.added, 3);
     });
 
     test('batch stops when monloader is not set up', () async {

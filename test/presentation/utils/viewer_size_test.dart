@@ -1,5 +1,10 @@
+import 'dart:ui' as ui;
+
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/presentation/utils/entity/pixel_size.dart';
+import 'package:boorusphere/presentation/utils/extensions/images.dart';
 import 'package:boorusphere/presentation/utils/extensions/post.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _post = Post(
@@ -25,6 +30,35 @@ void main() {
       pageCount: 30,
     );
     expect(archive.viewerUrl(loadOriginal: true), 'https://x/cover.webp');
+  });
+
+  test('a .zip original (Danbooru API) is not a picture either', () {
+    final zip = _post.copyWith(originalFile: 'https://x/file/7.zip');
+    expect(zip.viewerUrl(loadOriginal: true), _post.sampleFile);
+  });
+
+  test('an original without an extension is still tried', () {
+    final unnamed = _post.copyWith(originalFile: 'https://x/file/7');
+    expect(unnamed.viewerUrl(loadOriginal: true), 'https://x/file/7');
+  });
+
+  testWidgets('pictures of unknown size are limited while decoding', (
+    tester,
+  ) async {
+    Future<PixelSize> decoded(int width, int height) async {
+      final image = await createTestImage(width: width, height: height);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      return MemoryImage(
+        png!.buffer.asUint8List(),
+      ).limitedForViewer.resolvePixelSize();
+    }
+
+    await tester.runAsync(() async {
+      final tall = await decoded(10, maxViewerSide * 2);
+      expect((tall.width, tall.height), (5, maxViewerSide));
+      final small = await decoded(40, 30);
+      expect((small.width, small.height), (40, 30));
+    });
   });
 
   test('a huge original is scaled to the limit, keeping its shape', () {

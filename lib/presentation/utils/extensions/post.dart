@@ -3,6 +3,7 @@ import 'package:boorusphere/data/repository/booru/utils/file_md5.dart';
 import 'package:boorusphere/presentation/provider/settings/entity/booru_rating.dart';
 import 'package:boorusphere/presentation/utils/entity/content.dart';
 import 'package:boorusphere/presentation/utils/entity/pixel_size.dart';
+import 'package:boorusphere/utils/extensions/string.dart';
 
 extension PostExt on Post {
   bool get hasCategorizedTags =>
@@ -80,10 +81,19 @@ extension PostExt on Post {
   /// Multi-page archive (Monbooru CBZ).
   bool get isArchive => pageCount > 0;
 
-  /// URL the viewer shows: the original file with "Load original" (not
-  /// for archives, whose original is the .cbz), otherwise the sample.
+  /// URL the picture viewer shows: the original file with "Load original",
+  /// otherwise the sample. Also the sample when the original is known to be
+  /// something else than a picture: a .cbz or, on servers with Danbooru's
+  /// API, a .zip.
   String viewerUrl({required bool loadOriginal}) =>
-      loadOriginal && !isArchive ? originalFile : content.url;
+      loadOriginal && !isArchive && _originalMayBePhoto
+      ? originalFile
+      : content.url;
+
+  bool get _originalMayBePhoto {
+    final mime = originalFile.mimeType;
+    return mime.startsWith('image') || mime == StringExt.unknownMimeType;
+  }
 
   /// Size to decode [url] to in the viewer, or null to keep it as it is.
   ///

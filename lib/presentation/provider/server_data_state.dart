@@ -58,8 +58,10 @@ class ServerState extends _$ServerState {
 
   Future<void> reset() async {
     final repo = ref.read(serverRepoProvider);
+    final before = repo.servers;
     await repo.reset();
     state = repo.servers;
+    await ServerAuthStore.removeStale(before, state);
     await settings.setLastActiveId(state.first.id);
   }
 }

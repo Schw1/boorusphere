@@ -166,7 +166,8 @@ class MonbooruSender {
 
   /// Restores the address, and the token if the backup has one (made with
   /// "Include login data", or by older versions); it goes into the secure
-  /// storage. Without one the current token is kept.
+  /// storage. Without one the current token is kept only if the address
+  /// stays the same: it must not be sent to another one.
   static Future<void> importBackup(String src) async {
     final data = jsonDecode(src);
     if (data is! Map) return;
@@ -175,7 +176,15 @@ class MonbooruSender {
     if (url.isEmpty && token.isEmpty) return;
     _cached = null;
     final box = await _box();
-    if (url.isNotEmpty) await box.put('url', normalizeUrl(url));
+    if (url.isNotEmpty) {
+      final address = normalizeUrl(url);
+      // First the token, so that it never goes with the new address.
+      if (token.isEmpty && address != box.get('url')) {
+        await _writeToken('');
+        await box.delete('token');
+      }
+      await box.put('url', address);
+    }
     if (token.isNotEmpty) await _writeToken(token);
     _cached = null;
   }
@@ -320,8 +329,8 @@ class MonbooruSender {
         return MonbooruJobLookup.found(MonbooruJob.fromJson(data));
       }
       return const MonbooruJobLookup.error();
-    } catch (_) {
-      return const MonbooruJobLookup.error();
+    } catch (e) {
+      return MonbooruJobLookup.error(unreachable: e is DioException);
     }
   }
 
@@ -439,10 +448,20 @@ class MonbooruJob {
 
 /// Result of [MonbooruSender.fetchJob].
 class MonbooruJobLookup {
-  const MonbooruJobLookup.found(MonbooruJob this.job) : noRead = false;
-  const MonbooruJobLookup.noReadScope() : job = null, noRead = true;
-  const MonbooruJobLookup.error() : job = null, noRead = false;
+  const MonbooruJobLookup.found(MonbooruJob this.job)
+    : noRead = false,
+      unreachable = false;
+  const MonbooruJobLookup.noReadScope()
+    : job = null,
+      noRead = true,
+      unreachable = false;
+  const MonbooruJobLookup.error({this.unreachable = false})
+    : job = null,
+      noRead = false;
 
   final MonbooruJob? job;
   final bool noRead;
+
+  /// monloader didn't answer at all.
+  final bool unreachable;
 }

@@ -9,6 +9,9 @@ sealed class BackupResult with _$BackupResult {
   const factory BackupResult.imported() = ImportedBackupResult;
   const factory BackupResult.exported(String path) = ExportedBackupResult;
   const factory BackupResult.loading(DataBackupType type) = LoadingBackupResult;
-  const factory BackupResult.error({Object? error, StackTrace? stackTrace}) =
-      ErrorBackupResult;
+  const factory BackupResult.error({
+    @Default(DataBackupType.restore) DataBackupType type,
+    Object? error,
+    StackTrace? stackTrace,
+  }) = ErrorBackupResult;
 }

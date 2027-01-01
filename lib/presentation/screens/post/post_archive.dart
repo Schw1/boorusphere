@@ -9,6 +9,7 @@ import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/stores.dart';
 import 'package:boorusphere/presentation/screens/post/post_image.dart';
 import 'package:boorusphere/presentation/utils/extensions/buildcontext.dart';
+import 'package:boorusphere/presentation/utils/extensions/images.dart';
 import 'package:boorusphere/presentation/utils/extensions/post.dart';
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter/material.dart';
@@ -146,6 +147,15 @@ class ArchiveReaderPage extends HookConsumerWidget {
     ];
   }
 
+  /// A page to show or to load ahead; the same for both, so a page loaded
+  /// ahead is found in the cache. Scans can be huge, hence the limit.
+  static ImageProvider pageImage(String url, Map<String, String> headers) =>
+      ExtendedNetworkImageProvider(
+        url,
+        headers: headers,
+        cache: true,
+      ).limitedForViewer;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final server = ref.watch(serverStateProvider).findById(post.serverId);
@@ -175,15 +185,11 @@ class ArchiveReaderPage extends HookConsumerWidget {
       return null;
     }, [page.value]);
     // Load the next pages in the background, so turning the page doesn't
-    // wait. Same provider settings as the page view, so the cache matches.
+    // wait.
     useEffect(() {
       if (urls.isEmpty) return null;
       for (final i in preloadRange(page.value, urls.length)) {
-        precacheImage(
-          ExtendedNetworkImageProvider(urls[i], headers: headers, cache: true),
-          context,
-          onError: (_, _) {},
-        );
+        precacheImage(pageImage(urls[i], headers), context, onError: (_, _) {});
       }
       return null;
     }, [page.value, urls.length]);
@@ -220,12 +226,10 @@ class ArchiveReaderPage extends HookConsumerWidget {
                     controller: controller,
                     itemCount: urls.length,
                     onPageChanged: (i) => page.value = i,
-                    itemBuilder: (context, index) => ExtendedImage.network(
-                      urls[index],
-                      headers: headers,
+                    itemBuilder: (context, index) => ExtendedImage(
+                      image: pageImage(urls[index], headers),
                       fit: BoxFit.contain,
                       mode: ExtendedImageMode.gesture,
-                      cache: true,
                       initGestureConfigHandler: (_) => GestureConfig(
                         minScale: 1,
                         maxScale: 5,

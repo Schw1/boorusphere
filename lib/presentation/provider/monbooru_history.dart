@@ -183,7 +183,9 @@ class MonbooruHistory {
       if (!entry.canLookUp) continue;
       final lookup = await fetch(entry.jobId);
       final job = lookup.job;
-      if (lookup.noRead) return; // the token can't read jobs at all
+      // The token can't read jobs at all, or monloader can't be reached:
+      // the others would fail the same, each after its time limit.
+      if (lookup.noRead || lookup.unreachable) return;
       if (job == null || !job.isFinished) continue;
       await record(
         entry.post,

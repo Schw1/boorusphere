@@ -111,6 +111,12 @@ typedef MonbooruRecorder =
       bool isResult,
     });
 
+/// Answer of the duplicate check: whether the post was [found] (null: can't
+/// be told), and whether that is because Monbooru couldn't be reached.
+typedef _Lookup = ({bool? found, bool unreachable});
+
+const _Lookup _unknown = (found: null, unreachable: false);
+
 /// Sends posts to monloader, follows the jobs and checks for duplicates.
 ///
 /// Lives for the whole app session; widgets listen to [states].
@@ -154,7 +160,7 @@ class MonbooruQueue {
   /// misses are re-checked after a while because they may be added later.
   final Map<String, bool> _present = {};
   final Map<String, DateTime> _missCheckedAt = {};
-  final Map<String, Future<bool?>> _checking = {};
+  final Map<String, Future<_Lookup>> _checking = {};
 
   static const _missTtl = Duration(minutes: 10);
 
@@ -179,29 +185,32 @@ class MonbooruQueue {
 
   /// Whether [post] is already in Monbooru: true/false, or null when it
   /// can't be told (no Monbooru server, no md5, request failed).
-  Future<bool?> check(Post post, Iterable<Server> servers) async {
+  Future<bool?> check(Post post, Iterable<Server> servers) async =>
+      (await _check(post, servers)).found;
+
+  Future<_Lookup> _check(Post post, Iterable<Server> servers) async {
     final md5 = post.fileMd5;
-    if (md5.isEmpty) return null;
+    if (md5.isEmpty) return _unknown;
     if (_present[md5] ?? false) {
       _markPresent(post);
-      return true;
+      return (found: true, unreachable: false);
     }
     final missAt = _missCheckedAt[md5];
     if (missAt != null && DateTime.now().difference(missAt) < _missTtl) {
-      return false;
+      return (found: false, unreachable: false);
     }
     final server = lookupServer(servers);
-    if (server == null) return null;
+    if (server == null) return _unknown;
 
-    final found = await (_checking[md5] ??= _query(server, md5));
+    final lookup = await (_checking[md5] ??= _query(server, md5));
     unawaited(_checking.remove(md5));
-    if (found ?? false) {
+    if (lookup.found ?? false) {
       _present[md5] = true;
       _markPresent(post);
-    } else if (found == false) {
+    } else if (lookup.found == false) {
       _missCheckedAt[md5] = DateTime.now();
     }
-    return found;
+    return lookup;
   }
 
   void _markPresent(Post post) {
@@ -211,7 +220,7 @@ class MonbooruQueue {
     }
   }
 
-  Future<bool?> _query(Server server, String md5) async {
+  Future<_Lookup> _query(Server server, String md5) async {
     final api = server.apiBase;
     final gallery = MonbooruJsonParser.galleryOf(server);
     final url = '$api/api/v1/images/search';
@@ -239,14 +248,16 @@ class MonbooruQueue {
             ),
           );
       final data = res.data;
-      if (res.statusCode != 200 || data is! Map) return null;
+      if (res.statusCode != 200 || data is! Map) return _unknown;
       final total = data['total'];
       final results = data['results'];
-      if (total is int) return total > 0;
-      return results is List && results.isNotEmpty;
+      return (
+        found: total is int ? total > 0 : results is List && results.isNotEmpty,
+        unreachable: false,
+      );
     } catch (e) {
       debugPrint('MonbooruQueue._query: $e');
-      return null;
+      return (found: null, unreachable: e is DioException);
     }
   }
 
@@ -322,7 +333,9 @@ class MonbooruQueue {
   }
 
   /// Sends [posts], leaving out those the duplicate check finds in
-  /// Monbooru. [onProgress] gets the number of posts handed over so far.
+  /// Monbooru. Once Monbooru can't be reached, the rest goes unchecked
+  /// (monloader skips duplicates itself): each try would take until its
+  /// time limit. [onProgress] gets the number of posts handed over so far.
   Future<MonbooruBatchReport> sendAll(
     List<Post> posts,
     Iterable<Server> servers, {
@@ -330,13 +343,16 @@ class MonbooruQueue {
   }) async {
     final toSend = <Post>[];
     var alreadyThere = 0;
+    var canCheck = true;
     for (final post in posts) {
       final state = stateOf(post);
       if (state.isInMonbooru || state.isBusy) {
         alreadyThere++;
         continue;
       }
-      if (await check(post, servers) ?? false) {
+      final lookup = canCheck ? await _check(post, servers) : _unknown;
+      canCheck = canCheck && !lookup.unreachable;
+      if (lookup.found ?? false) {
         alreadyThere++;
       } else {
         toSend.add(post);
