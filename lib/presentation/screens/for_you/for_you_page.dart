@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/setting/entity/setting.dart';
 import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
@@ -9,7 +8,6 @@ import 'package:boorusphere/presentation/provider/for_you/artist_feed.dart';
 import 'package:boorusphere/presentation/provider/for_you/for_you_feed.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/settings/server_setting_state.dart';
-import 'package:boorusphere/presentation/provider/stores.dart';
 import 'package:boorusphere/presentation/screens/for_you/artists_sheet.dart';
 import 'package:boorusphere/presentation/screens/for_you/artists_tab.dart';
 import 'package:boorusphere/presentation/screens/for_you/feed_query_chips.dart';
@@ -17,7 +15,6 @@ import 'package:boorusphere/presentation/screens/for_you/feed_server_menu.dart';
 import 'package:boorusphere/presentation/screens/for_you/feed_timeline.dart';
 import 'package:boorusphere/presentation/screens/for_you/feedback_sheet.dart';
 import 'package:boorusphere/presentation/screens/home/search_session.dart';
-import 'package:boorusphere/presentation/utils/extensions/post.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -71,7 +68,8 @@ class ForYouPage extends HookConsumerWidget {
     final t = context.t.forYou;
     return Scaffold(
       appBar: AppBar(
-        title: Text('${t.title} · ${server?.name ?? t.allServers}'),
+        // the tabs say what it is, and there is little room
+        title: Text(server?.name ?? t.allServers),
         actions: [
           FeedServerMenu(
             servers: servers,
@@ -191,22 +189,9 @@ class _FeedTab extends HookConsumerWidget {
     final t = context.t.forYou;
     final state = ref.watch(forYouFeedProvider(target));
     final feed = ref.read(forYouFeedProvider(target).notifier);
-    final feedback = ref.watch(forYouFeedbackStoreProvider);
-    useListenable(feedback.changes);
     final rating = ref.watch(
       serverSettingStateProvider.select((it) => it.searchRating.name),
     );
-    // Posts marked as not interesting or with a "never" tag are kept, so
-    // taking that back shows them again.
-    final hidden = feedback.hiddenKeys;
-    final never = feedback.tagsWith(ForYouTagChoice.never).toSet();
-    final posts = [
-      // for another rating: not even until the new feed is there
-      if (state.rating == rating)
-        for (final post in state.posts)
-          if (!hidden.contains(post.viewId) && !post.hasAnyTag(never)) post,
-    ];
-
     return Column(
       children: [
         FeedQueryChips(
@@ -224,7 +209,8 @@ class _FeedTab extends HookConsumerWidget {
           child: FeedTimeline(
             // another list starts where it was left, not at the old place
             key: ValueKey(state.session),
-            posts: posts,
+            // for another rating: not even until the new feed is there
+            posts: state.rating == rating ? state.posts : const [],
             loading: state.loading || state.rating != rating,
             emptyText: state.noInterests ? t.noInterests : t.nothingFound,
             onRefresh: feed.refresh,

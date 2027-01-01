@@ -36,8 +36,6 @@ class ArtistsTab extends HookConsumerWidget {
     final t = context.t.forYou.artists;
     final state = ref.watch(artistFeedProvider(target));
     final feed = ref.read(artistFeedProvider(target).notifier);
-    final feedback = ref.watch(forYouFeedbackStoreProvider);
-    useListenable(feedback.changes);
 
     useEffect(() {
       unawaited(Future.microtask(feed.check));
@@ -49,7 +47,6 @@ class ArtistsTab extends HookConsumerWidget {
       return null;
     }, [feed, state.loading]);
 
-    final hidden = feedback.hiddenKeys;
     final chips = [
       for (final artist in state.artists)
         InputChip(
@@ -69,10 +66,7 @@ class ArtistsTab extends HookConsumerWidget {
         if (chips.isNotEmpty) ChipRow(children: chips),
         Expanded(
           child: FeedTimeline(
-            posts: [
-              for (final it in state.posts)
-                if (!hidden.contains(it.viewId)) it,
-            ],
+            posts: state.posts,
             loading: state.loading || !state.checked,
             emptyText: state.artists.isEmpty ? t.empty : t.nothingFound,
             onRefresh: () => feed.check(wants: true),

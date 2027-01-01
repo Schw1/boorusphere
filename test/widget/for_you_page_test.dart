@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
@@ -16,10 +17,13 @@ import 'package:boorusphere/domain/repository/imageboards_repo.dart';
 import 'package:boorusphere/presentation/provider/booru/suggestion_state.dart';
 import 'package:boorusphere/presentation/provider/monbooru_history.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
+import 'package:boorusphere/presentation/provider/settings/entity/booru_rating.dart';
 import 'package:boorusphere/presentation/provider/stores.dart';
 import 'package:boorusphere/presentation/provider/tags_blocker_state.dart';
 import 'package:boorusphere/presentation/screens/for_you/for_you_page.dart';
+import 'package:boorusphere/presentation/screens/for_you/similar_page.dart';
 import 'package:boorusphere/presentation/screens/home/search_session.dart';
+import 'package:boorusphere/presentation/screens/post/post_reasons.dart';
 import 'package:boorusphere/presentation/widgets/timeline/timeline.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,9 +49,15 @@ class _Servers extends ServerState {
   Iterable<Server> build() => [server];
 }
 
-class _NoBlockedTags extends TagsBlockerState {
+class _BlockedTags extends TagsBlockerState {
+  _BlockedTags(this.names);
+
+  final List<String> names;
+
   @override
-  Map<int, BooruTag> build() => const {};
+  Map<int, BooruTag> build() => {
+    for (final (i, name) in names.indexed) i: BooruTag(name: name),
+  };
 }
 
 class _Box extends Mock implements Box<String> {}
@@ -77,6 +87,7 @@ void main() {
   late ForYouFeedback feedback;
   late FakeSettingsRepo settings;
   late ForYouSeen seen;
+  late ForYouSources sources;
   late ForYouArtists artists;
   late ForYouSnapshots snapshots;
 
@@ -101,8 +112,11 @@ void main() {
     Hive.init(Directory.systemTemp.createTempSync('for_you_page').path);
     await ForYouFeedback.openBoxes();
     feedback = ForYouFeedback.fromOpenBoxes();
-    await ForYouArtists.openBoxes();
-    artists = ForYouArtists.fromOpenBoxes();
+    // in memory: writes to files don't finish inside a widget test
+    artists = ForYouArtists(
+      await Hive.openBox<int>('choices', bytes: Uint8List(0)),
+      await Hive.openBox<int>('artists_seen', bytes: Uint8List(0)),
+    );
   });
 
   tearDownAll(Hive.close);
@@ -110,6 +124,7 @@ void main() {
   setUp(() {
     settings = FakeSettingsRepo();
     seen = ForYouSeen();
+    sources = ForYouSources();
     snapshots = ForYouSnapshots();
     queryIds.clear();
   });
@@ -119,13 +134,16 @@ void main() {
     Server server = _booru,
     required List<Post> favorites,
     required _Answer answer,
+    List<Post> downloads = const [],
+    List<String> blocked = const [],
+    Widget? page,
   }) async {
     final history = _Box();
     when(() => history.values).thenReturn(const []);
     final repo = _Repo(server, answer);
     await pumpScreen(
       tester,
-      ForYouPage(session: SearchSession(serverId: server.id)),
+      page ?? ForYouPage(session: SearchSession(serverId: server.id)),
       overrides: [
         serverStateProvider.overrideWith(() => _Servers(server)),
         imageboardRepoProvider.overrideWith((ref, _) => repo),
@@ -134,16 +152,16 @@ void main() {
         favoritePostRepoProvider.overrideWithValue(
           FakeFavoritesRepo(favorites),
         ),
-        downloadsRepoProvider.overrideWithValue(FakeDownloadsRepo()),
+        downloadsRepoProvider.overrideWithValue(FakeDownloadsRepo(downloads)),
         forYouArtistsStoreProvider.overrideWithValue(artists),
         forYouSnapshotStoreProvider.overrideWithValue(snapshots),
-        tagsBlockerStateProvider.overrideWith(_NoBlockedTags.new),
+        tagsBlockerStateProvider.overrideWith(() => _BlockedTags(blocked)),
         monbooruHistoryStoreProvider.overrideWithValue(
           MonbooruHistory(history),
         ),
         forYouFeedbackStoreProvider.overrideWithValue(feedback),
         forYouSeenStoreProvider.overrideWithValue(seen),
-        forYouSourcesStoreProvider.overrideWithValue(ForYouSources()),
+        forYouSourcesStoreProvider.overrideWithValue(sources),
       ],
     );
     await tester.pump();
@@ -352,5 +370,305 @@ void main() {
     );
     expect(repo.asked, hasLength(lessThanOrEqualTo(5)));
     expect(shown(tester), isNotEmpty);
+  });
+
+  /// Lets animations run; the placeholders of pictures never end.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// Leaves the page, as if the app was closed.
+  Future<void> leave(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  }
+
+  /// Three hundred posts a page, so the feed is longer than the screen.
+  Future<List<Post>> longPages(PageOption option, int page) async => [
+    for (var i = 0; i < 300; i++)
+      post(idOf(option, page, i), const ['cat_girl']),
+  ];
+
+  group('the feed is kept', () {
+    setUp(() => settings.values[Setting.forYouNewShare.name] = 0);
+
+    testWidgets('after a restart, at the post it was left at', (tester) async {
+      await open(tester, favorites: catGirls, answer: longPages);
+      final before = shown(tester);
+      final controller = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!;
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -6000));
+      await settle(tester);
+      expect(controller.offset, greaterThan(3000));
+      // the app goes to the background, and is closed there
+      for (final it in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(it);
+      }
+      await leave(tester);
+      for (final it in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(it);
+      }
+
+      final repo = await open(tester, favorites: catGirls, answer: longPages);
+      await settle(tester);
+      expect(repo.asked, isEmpty);
+      final after = shown(tester);
+      expect(before, containsAllInOrder(after.take(50)));
+      final again = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!;
+      expect(again.offset, greaterThan(1000));
+    });
+
+    testWidgets('and the one before a refresh can be brought back', (
+      tester,
+    ) async {
+      await open(tester, favorites: manyTags, answer: withNewTags(24));
+      final first = shown(tester);
+      expect(find.text('Previous feed'), findsNothing);
+
+      await tester.tap(find.byTooltip('Other tags'));
+      await tester.pump();
+      await tester.pump();
+      final second = shown(tester);
+      expect(second, isNot(first));
+
+      await tester.tap(find.text('Previous feed'));
+      await tester.pump();
+      await tester.pump();
+      expect(shown(tester), first);
+
+      await tester.tap(find.text('Previous feed'));
+      await tester.pump();
+      await tester.pump();
+      expect(shown(tester), second);
+    });
+
+    testWidgets('without the tags that were blocked since', (tester) async {
+      await open(
+        tester,
+        favorites: catGirls,
+        answer: (option, page) async => [
+          for (var i = 0; i < 60; i++)
+            post(idOf(option, page, i), ['cat_girl', if (i.isOdd) 'glasses']),
+        ],
+      );
+      expect(shown(tester), hasLength(60));
+      await leave(tester);
+
+      await open(
+        tester,
+        favorites: catGirls,
+        blocked: ['glasses'],
+        answer: longPages,
+      );
+      expect(shown(tester), hasLength(30));
+    });
+
+    testWidgets('but not for another rating', (tester) async {
+      settings.values[Setting.searchRating.name] = BooruRating.all;
+      await open(tester, favorites: catGirls, answer: longPages);
+      await leave(tester);
+
+      settings.values[Setting.searchRating.name] = BooruRating.safe;
+      var posts = 0;
+      final repo = await open(
+        tester,
+        favorites: catGirls,
+        answer: (option, page) async {
+          posts++;
+          return const [];
+        },
+      );
+      expect(posts, greaterThan(0));
+      expect(repo.asked, isNotEmpty);
+      expect(shown(tester), isEmpty);
+      expect(find.text('Previous feed'), findsNothing);
+    });
+  });
+
+  testWidgets('downloads count as likes and do not come up again', (
+    tester,
+  ) async {
+    final repo = await open(
+      tester,
+      favorites: const [],
+      downloads: catGirls,
+      answer: (option, page) async => [
+        if (page == 0) ...[
+          ...catGirls,
+          for (var i = 0; i < 30; i++)
+            post(idOf(option, page, i), const ['cat_girl']),
+        ],
+      ],
+    );
+    expect(repo.asked.first.query, 'cat_girl');
+    expect(shown(tester), hasLength(30));
+    expect(shown(tester).any((it) => it.id <= 5), isFalse);
+  });
+
+  testWidgets('versions of a picture are one tile and count as seen', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      favorites: catGirls,
+      answer: (option, page) async => [
+        if (page == 0)
+          for (var i = 0; i < 40; i++)
+            post(1000 + i, const ['cat_girl']).copyWith(
+              parentId: i > 0 && i < 5 ? 1000 : 0,
+              hasChildren: i == 0,
+            ),
+      ],
+    );
+    expect(shown(tester), hasLength(36));
+    expect(find.text('+4'), findsOneWidget);
+    expect([
+      for (var i = 0; i < 5; i++) seen.contains('${1000 + i}-D'),
+    ], everyElement(isTrue));
+  });
+
+  group('artists', () {
+    Post by(String artist, int id) => Post(
+      id: id,
+      serverId: 'D',
+      tags: [artist],
+      tagsArtist: [artist],
+      width: 100,
+      height: 100,
+    );
+    final liked = [by('someone', 1), by('someone', 2), by('other', 3)];
+
+    Future<void> openTab(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(Tab, 'Artists'));
+      await settle(tester);
+    }
+
+    testWidgets('new posts since the last visit are first and marked', (
+      tester,
+    ) async {
+      var newest = 110;
+      Future<List<Post>> answer(PageOption option, int page) async => [
+        if (page == 0)
+          for (var id = newest; id > 100; id--) by('someone', id),
+      ];
+
+      await open(tester, favorites: liked, answer: answer);
+      await openTab(tester);
+      // the first visit: nothing to compare with
+      expect(find.text('New'), findsNothing);
+      expect(shown(tester).map((it) => it.id), [
+        for (var id = 110; id > 100; id--) id,
+      ]);
+      await leave(tester);
+
+      newest = 112;
+      await open(tester, favorites: liked, answer: answer);
+      await tester.pump();
+      expect(
+        find.descendant(of: find.byType(Badge), matching: find.text('2')),
+        findsOneWidget,
+      );
+      await openTab(tester);
+      expect(find.text('New'), findsNWidgets(2));
+      expect(shown(tester).first.id, 112);
+      await leave(tester);
+
+      // looked at: not new anymore
+      await open(tester, favorites: liked, answer: answer);
+      await openTab(tester);
+      expect(find.text('New'), findsNothing);
+    });
+
+    testWidgets('only artists liked several times or followed', (tester) async {
+      final repo = await open(
+        tester,
+        favorites: liked,
+        answer: (option, page) async => [by(option.query, 500)],
+      );
+      await openTab(tester);
+      expect(find.widgetWithText(InputChip, 'someone'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'other'), findsNothing);
+
+      await tester.tap(find.byTooltip('Your artists'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'Third One');
+      await tester.tap(find.byTooltip('Follow'));
+      await settle(tester);
+      expect(find.widgetWithText(InputChip, 'third_one'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await settle(tester);
+      expect(repo.asked.map((it) => it.query), contains('third_one'));
+      await artists.choose('third_one', null);
+    });
+  });
+
+  testWidgets('more like this: the most alike first, never the post itself', (
+    tester,
+  ) async {
+    final source = post(1, const ['lantern', 'rain', '1girl']);
+    final repo = await open(
+      tester,
+      favorites: const [],
+      page: SimilarPage(post: source),
+      answer: (option, page) async => [
+        if (page == 0) ...[
+          source,
+          if (option.query.isEmpty)
+            for (var i = 0; i < 50; i++) post(900 + i, const ['1girl'])
+          else ...[
+            post(10, const ['lantern', '1girl']),
+            post(11, const ['lantern', 'rain', '1girl']),
+            post(12, const ['rain']).copyWith(parentId: 1),
+          ],
+        ],
+      ],
+    );
+    await tester.pump();
+    expect(repo.asked.map((it) => it.query), contains(''));
+    expect(repo.asked.map((it) => it.query), isNot(contains('1girl')));
+    expect(shown(tester).map((it) => it.id), [11, 10]);
+  });
+
+  testWidgets('the details tell why a post is in the feed', (tester) async {
+    await open(tester, favorites: catGirls, answer: longPages);
+    final fromFeed = shown(tester).first;
+    expect(sources.tagsOf('${fromFeed.id}-D'), ['cat_girl']);
+
+    Widget reasons(Post post) => Scaffold(
+      body: PostReasons(post: post, onSearch: (_) {}),
+    );
+    await leave(tester);
+    await open(
+      tester,
+      favorites: const [],
+      page: reasons(fromFeed),
+      answer: longPages,
+    );
+    expect(find.text('Found with'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ActionChip, 'cat_girl'));
+    await settle(tester);
+    expect(find.text('Less of this'), findsOneWidget);
+    await leave(tester);
+
+    await open(
+      tester,
+      favorites: const [],
+      page: reasons(post(5, const ['cat_girl'])),
+      answer: longPages,
+    );
+    expect(find.text('Found with'), findsNothing);
   });
 }

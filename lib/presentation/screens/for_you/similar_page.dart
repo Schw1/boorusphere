@@ -1,15 +1,12 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
-import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/booru/post_headers_factory.dart';
 import 'package:boorusphere/presentation/provider/for_you/similar_feed.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
-import 'package:boorusphere/presentation/provider/stores.dart';
 import 'package:boorusphere/presentation/screens/for_you/feed_query_chips.dart';
 import 'package:boorusphere/presentation/screens/for_you/feed_server_menu.dart';
 import 'package:boorusphere/presentation/screens/for_you/feed_timeline.dart';
-import 'package:boorusphere/presentation/utils/extensions/post.dart';
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -29,10 +26,6 @@ class SimilarPage extends HookConsumerWidget {
     final provider = similarFeedProvider(SimilarTo(post, serverId.value));
     final state = ref.watch(provider);
     final feed = ref.read(provider.notifier);
-    final feedback = ref.watch(forYouFeedbackStoreProvider);
-    useListenable(feedback.changes);
-    final hidden = feedback.hiddenKeys;
-    final never = feedback.tagsWith(ForYouTagChoice.never).toSet();
 
     return Scaffold(
       appBar: AppBar(
@@ -68,10 +61,7 @@ class SimilarPage extends HookConsumerWidget {
           Expanded(
             child: FeedTimeline(
               key: ValueKey((serverId.value, state.session)),
-              posts: [
-                for (final it in state.posts)
-                  if (!hidden.contains(it.viewId) && !it.hasAnyTag(never)) it,
-              ],
+              posts: state.posts,
               loading: state.loading,
               emptyText: context.t.similar.nothingFound,
               onRefresh: feed.refresh,

@@ -1,7 +1,10 @@
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
 import 'package:boorusphere/data/repository/booru/post_variants.dart';
+import 'package:boorusphere/data/repository/for_you_feedback.dart';
+import 'package:boorusphere/data/repository/tags_blocker/entity/booru_tag.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/stores.dart';
+import 'package:boorusphere/presentation/provider/tags_blocker_state.dart';
 import 'package:boorusphere/presentation/screens/for_you/for_you_rating.dart';
 import 'package:boorusphere/presentation/utils/extensions/post.dart';
 import 'package:boorusphere/presentation/widgets/notice_card.dart';
@@ -31,6 +34,8 @@ class FeedTimeline extends HookConsumerWidget {
     this.isNew,
   });
 
+  /// Posts the user marked as not interesting, or with a tag they blocked
+  /// or never want to see, are left out while that is so.
   final List<Post> posts;
   final bool loading;
 
@@ -59,18 +64,37 @@ class FeedTimeline extends HookConsumerWidget {
       if (first != null && index >= first) continue;
       final box = tag.context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
-      final top = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0);
-      if (top.offset + box.size.height > controller.offset) first = index;
+      final bottom = box.localToGlobal(
+        Offset(0, box.size.height),
+        ancestor: RenderAbstractViewport.of(box),
+      );
+      if (bottom.dy > 0) first = index;
     }
     return first;
+  }
+
+  Iterable<Post> _wanted(WidgetRef ref) {
+    final feedback = ref.watch(forYouFeedbackStoreProvider);
+    final hidden = feedback.hiddenKeys;
+    final never = feedback.tagsWith(ForYouTagChoice.never);
+    final blocker = ref.watch(tagsBlockerStateProvider);
+    final unwanted = {
+      for (final id in {for (final it in posts) it.serverId})
+        id: {...never, ...blocker.blockedOn(id)},
+    };
+    return posts.where(
+      (it) =>
+          !hidden.contains(it.viewId) && !it.hasAnyTag(unwanted[it.serverId]!),
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final feedback = ref.watch(forYouFeedbackStoreProvider);
+    useListenable(feedback.changes);
     final scrollController = useMemoized(AutoScrollController.new);
     useEffect(() => scrollController.dispose, [scrollController]);
-    final variants = PostVariants.collapse(posts);
+    final variants = PostVariants.collapse(_wanted(ref));
     final tiles = [for (final it in variants) it.post];
     final byPost = {for (final it in variants) it.post.viewId: it};
 
@@ -128,10 +152,16 @@ class FeedTimeline extends HookConsumerWidget {
         ],
         child: NotificationListener<ScrollEndNotification>(
           onNotification: (_) {
-            final index = _firstVisible(scrollController);
-            if (index != null && index < tiles.length) {
-              onStay?.call(tiles[index]);
-            }
+            // after the tiles are laid out where the scrolling ended
+            WidgetsBinding.instance
+              ..addPostFrameCallback((_) {
+                if (!scrollController.hasClients) return;
+                final index = _firstVisible(scrollController);
+                if (index != null && index < tiles.length) {
+                  onStay?.call(tiles[index]);
+                }
+              })
+              ..ensureVisualUpdate();
             return false;
           },
           child: RefreshIndicator(

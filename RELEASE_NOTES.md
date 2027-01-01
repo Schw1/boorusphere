@@ -8,6 +8,12 @@ Unofficial fork of Boorusphere 1.5.4 for iOS and Android: an unsigned IPA for si
 - **For you: tag pairs:** up to two searches ask for two tags that often come together in what you like: a character or series with a motif, or else two motifs. They show the newest posts first; if a pair finds nothing, the first tag is searched alone, in the order you chose.
 - **For you: learns what worked:** tags whose posts in the feed you liked, favorited or sent to Monbooru come up more often.
 - **For you: bigger sample:** the feed learns from 600 posts of your Monbooru library instead of 300. If part of them takes too long to load, it goes on with the rest.
+- **More like this:** a new button at the side of every post finds similar ones: by the same artist, with the same characters, and with what is special about the picture, the most alike first. It can also look on another server.
+- **For you: your feed stays:** leaving the page or closing the app keeps the feed and the place you were at. "Previous feed" brings back the one before a refresh.
+- **For you: artists:** a new tab shows the newest posts of artists you like (two posts or more) or follow, with a number when there are new ones since your last visit. Follow an artist in the details of a post or by name, or hide one. Your choices are part of the backup.
+- **For you: learns better:** recent likes count up to twice as much as those from a year ago, and downloads count as likes now.
+- **For you: why:** the details of a post tell which tags it was found with and why it fits, each with more, less or never.
+- **Versions of a picture** (with and without text, other outfits …) are one tile with "+4" in For you, if the booru links them to each other. Tap the number to see all of them. For searches, turn it on with "Group versions of a picture" in the settings.
 - **Fix: endless loading:** with many blocked tags, or posts that are already shown, loading could stay on the spinner forever. After four such pages in a row the app now says so and offers to keep looking. Unblocking a tag also brings back the posts that were skipped.
 - **Fix: servers that don't answer:** requests to boorus now have a time limit (10 s to connect, 20 s without an answer) instead of loading for minutes or forever. The error says which server didn't answer.
 - **Fix: refreshing while more loads:** results of the old list no longer end up in the new one.

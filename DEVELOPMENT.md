@@ -91,6 +91,14 @@ Boorus report a post's file md5 (Danbooru, Gelbooru, Moebooru, e621, Szurubooru,
 
 Long-press a thumbnail in the timeline or in Favorites to start selecting, tap more to add or remove them. The bar on top selects all loaded posts or sends the selection. Posts already in Monbooru (and posts from Monbooru itself) are left out; one message sums up the result.
 
+## For you
+
+- **What it learns from:** favorites, finished downloads, thumbs up, posts sent to Monbooru and a random sample of the Monbooru library (`ForYouBasis`). A like counts twice as much today as after a year (`ForYou.recency`). Scrolling past a post never counts against its tags; only a thumbs down, "Less" and "Never" do.
+- **Kept feeds:** the last feed of each server choice and the one before it are in the Hive box `for_you_feeds` (up to 300 posts each, five server choices), on this device only and not in backups. A feed is dropped when another rating is chosen in the settings.
+- **Artists:** up to 20 artists with two or more liked posts, plus the ones that are followed. They are asked for when "For you" is opened, at most every 30 minutes, 20 posts each. The choices are in backups (`for_you_artists.json`), how far the user has looked is not. Boorus without tag categories (Gelbooru, rule34.xxx …) don't name the artist of a post: there, artists are followed by name, or known from other servers.
+- **More like this:** one search for the newest posts of the booru tells which tags are common there; up to eight more look for the post's artists, characters and special motifs (`SimilarPosts`).
+- **Versions of a picture** are found by parent and child posts among the loaded posts only, so "+4" is not the number on the booru.
+
 ## Video seek bar
 
 The bar button in the video toolbar shows a larger seek bar with elapsed and total time and buttons to jump 10 s back or forward. While it is on, the toolbar doesn't hide (only the play button and the dimming do); the choice is kept for the next video until the app restarts.
