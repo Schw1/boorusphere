@@ -556,6 +556,8 @@ void main() {
       'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
       (_) async => codec.encodeMessage(<Object?>[null]),
     );
+    // the first page first: newest starts at one of the first few by chance
+    settings.values[Setting.forYouOrder.name] = 'random';
     await open(
       tester,
       favorites: catGirls,
@@ -610,7 +612,7 @@ void main() {
       var newest = 110;
       Future<List<Post>> answer(PageOption option, int page) async => [
         if (page == 0)
-          for (var id = newest; id > 100; id--) by('someone', id),
+          for (var id = newest; id > 100; id--) by(option.query, id),
       ];
 
       await open(tester, favorites: liked, answer: answer);
@@ -632,12 +634,27 @@ void main() {
       await openTab(tester);
       expect(find.text('New'), findsNWidgets(2));
       expect(shown(tester).first.id, 112);
+      // whose they are
+      expect(
+        find.descendant(
+          of: find.widgetWithText(InputChip, 'someone'),
+          matching: find.byType(Badge),
+        ),
+        findsOneWidget,
+      );
       await leave(tester);
 
       // looked at: not new anymore
       await open(tester, favorites: liked, answer: answer);
       await openTab(tester);
       expect(find.text('New'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(InputChip),
+          matching: find.byType(Badge),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('only artists liked several times or followed', (tester) async {

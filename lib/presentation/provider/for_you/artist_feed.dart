@@ -22,11 +22,13 @@ class ArtistFeedState {
     this.artists = const [],
     this.posts = const [],
     this.newKeys = const {},
+    this.withNew = const {},
     this.unseen = 0,
     this.loading = false,
     this.checked = false,
   });
 
+  /// Those with new posts first.
   final List<FeedArtist> artists;
 
   /// Posts since the last visit first, then the older ones.
@@ -34,6 +36,9 @@ class ArtistFeedState {
 
   /// `Post.viewId` of the posts since the last visit.
   final Set<String> newKeys;
+
+  /// Names of the artists these are by.
+  final Set<String> withNew;
 
   /// How many of them the user hasn't looked at yet, for a badge.
   final int unseen;
@@ -46,6 +51,7 @@ class ArtistFeedState {
     List<FeedArtist>? artists,
     List<Post>? posts,
     Set<String>? newKeys,
+    Set<String>? withNew,
     int? unseen,
     bool? loading,
     bool? checked,
@@ -53,6 +59,7 @@ class ArtistFeedState {
     artists: artists ?? this.artists,
     posts: posts ?? this.posts,
     newKeys: newKeys ?? this.newKeys,
+    withNew: withNew ?? this.withNew,
     unseen: unseen ?? this.unseen,
     loading: loading ?? this.loading,
     checked: checked ?? this.checked,
@@ -150,16 +157,21 @@ class ArtistFeed extends Notifier<ArtistFeedState> {
       ];
       final pages = await _next(outdated);
       if (outdated()) return;
-      final newKeys = await _compare(pages);
+      final newOf = await _compare(pages);
       if (outdated()) return;
       final posts = _merge(pages);
+      final newKeys = {for (final it in newOf.values) ...it};
       state = ArtistFeedState(
-        artists: artists,
+        artists: [
+          ...artists.where((it) => newOf.containsKey(it.name)),
+          ...artists.where((it) => !newOf.containsKey(it.name)),
+        ],
         posts: [
           ...posts.where((it) => newKeys.contains(it.viewId)),
           ...posts.where((it) => !newKeys.contains(it.viewId)),
         ],
         newKeys: newKeys,
+        withNew: newOf.keys.toSet(),
         unseen: newKeys.length,
         checked: true,
       );
@@ -239,12 +251,14 @@ class ArtistFeed extends Notifier<ArtistFeedState> {
     ];
   }
 
-  /// Keys of the posts in [pages] the user hasn't seen. Of an artist that
-  /// is asked for the first time, none: the next ones are new.
-  Future<Set<String>> _compare(List<(FeedQuery, List<Post>)> pages) async {
+  /// Keys of the posts in [pages] the user hasn't seen, by artist. Of one
+  /// that is asked for the first time, none: the next ones are new.
+  Future<Map<String, Set<String>>> _compare(
+    List<(FeedQuery, List<Post>)> pages,
+  ) async {
     final store = ref.read(forYouArtistsStoreProvider);
     _newest.clear();
-    final newKeys = <String>{};
+    final newOf = <String, Set<String>>{};
     final first = <String, Map<String, int>>{};
     for (final (q, page) in pages) {
       final newest = page.fold(-1, (id, post) => max(id, post.id));
@@ -254,15 +268,16 @@ class ArtistFeed extends Notifier<ArtistFeedState> {
         (first[q.server.id] ??= {})[q.tag] = newest;
         continue;
       }
-      newKeys.addAll([
+      final newKeys = {
         for (final post in page)
           if (post.id > seen) post.viewId,
-      ]);
+      };
+      if (newKeys.isNotEmpty) newOf[q.tag] = newKeys;
     }
     for (final MapEntry(:key, :value) in first.entries) {
       await store.markSeen(key, value);
     }
-    return newKeys;
+    return newOf;
   }
 
   /// One list of [pages], newest first. Ids of different boorus can't be

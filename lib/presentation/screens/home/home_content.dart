@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:boorusphere/data/repository/booru/post_variants.dart';
 import 'package:boorusphere/presentation/provider/booru/entity/fetch_result.dart';
 import 'package:boorusphere/presentation/provider/booru/page_state.dart';
+import 'package:boorusphere/presentation/provider/for_you/artist_feed.dart';
+import 'package:boorusphere/presentation/provider/for_you/for_you_target.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/settings/content_setting_state.dart';
 import 'package:boorusphere/presentation/screens/home/home_status.dart';
@@ -51,6 +53,27 @@ class HomeContent extends HookConsumerWidget {
         });
       }
     }, [servers.isNotEmpty]);
+
+    // New posts of the user's artists, for the number in the menu: on the
+    // first page only, once its posts are there, and when the app comes back.
+    final isFirstPage = !(ModalRoute.canPopOf(context) ?? false);
+    final isLoaded =
+        pageState is DataFetchResult || pageState is ErrorFetchResult;
+    void checkArtists() {
+      if (!context.mounted) return;
+      final target = ref.read(forYouTargetProvider(session.serverId));
+      unawaited(ref.read(artistFeedProvider(target).notifier).check());
+    }
+
+    useEffect(() {
+      if (isFirstPage && isLoaded) Future.microtask(checkArtists);
+      return null;
+    }, [isLoaded]);
+    useOnAppLifecycleStateChange((_, current) {
+      if (current == AppLifecycleState.resumed && isFirstPage && isLoaded) {
+        checkArtists();
+      }
+    });
 
     final timelineController = ref.watch(timelineControllerProvider);
     final scrollController = timelineController.scrollController;

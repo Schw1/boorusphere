@@ -6,6 +6,8 @@ import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/app_updater.dart';
 import 'package:boorusphere/presentation/provider/app_versions/app_versions_state.dart';
 import 'package:boorusphere/presentation/provider/booru/page_state.dart';
+import 'package:boorusphere/presentation/provider/for_you/artist_feed.dart';
+import 'package:boorusphere/presentation/provider/for_you/for_you_target.dart';
 import 'package:boorusphere/presentation/provider/saved_searches.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/settings/ui_setting_state.dart';
@@ -100,11 +102,7 @@ class _Footer extends ConsumerWidget {
           leading: const Icon(Icons.favorite_border),
           onTap: () => context.router.push(FavoritesRoute(session: session)),
         ),
-        ListTile(
-          title: Text(context.t.forYou.title),
-          leading: const Icon(Icons.auto_awesome_outlined),
-          onTap: () => context.router.push(ForYouRoute(session: session)),
-        ),
+        const _ForYouTile(),
         ListTile(
           title: Text(context.t.continueReading.title),
           leading: const Icon(Icons.auto_stories_outlined),
@@ -134,6 +132,41 @@ class _Footer extends ConsumerWidget {
   }
 }
 
+class _ForYouTile extends ConsumerWidget {
+  const _ForYouTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(searchSessionProvider);
+    final target = ref.watch(forYouTargetProvider(session.serverId));
+    return ListTile(
+      title: Text(context.t.forYou.title),
+      leading: const Icon(Icons.auto_awesome_outlined),
+      trailing: _NewBadge(
+        // posts of the user's artists
+        count: ref.watch(artistFeedProvider(target).select((it) => it.unseen)),
+      ),
+      onTap: () => context.router.push(ForYouRoute(session: session)),
+    );
+  }
+}
+
+/// How many new things are behind a menu entry; nothing for none.
+class _NewBadge extends StatelessWidget {
+  const _NewBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => count > 0
+      ? Badge(
+          label: Text('$count'),
+          backgroundColor: context.colorScheme.primary,
+          textColor: context.colorScheme.onPrimary,
+        )
+      : const SizedBox.shrink();
+}
+
 class _SavedSearchesTile extends ConsumerWidget {
   const _SavedSearchesTile();
 
@@ -146,13 +179,7 @@ class _SavedSearchesTile extends ConsumerWidget {
     return ListTile(
       title: Text(context.t.savedSearches.title),
       leading: const Icon(Icons.bookmarks_outlined),
-      trailing: total > 0
-          ? Badge(
-              label: Text('$total'),
-              backgroundColor: context.colorScheme.primary,
-              textColor: context.colorScheme.onPrimary,
-            )
-          : null,
+      trailing: _NewBadge(count: total),
       onTap: () => context.router.push(SavedSearchesRoute(session: session)),
     );
   }

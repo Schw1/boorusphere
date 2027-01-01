@@ -11,6 +11,7 @@ import 'package:boorusphere/presentation/routes/app_router.gr.dart';
 import 'package:boorusphere/presentation/screens/for_you/feed_query_chips.dart';
 import 'package:boorusphere/presentation/screens/for_you/feed_timeline.dart';
 import 'package:boorusphere/presentation/screens/home/search_session.dart';
+import 'package:boorusphere/presentation/utils/extensions/buildcontext.dart';
 import 'package:boorusphere/presentation/utils/extensions/post.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -51,7 +52,17 @@ class ArtistsTab extends HookConsumerWidget {
       for (final artist in state.artists)
         InputChip(
           avatar: artist.followed ? const Icon(Icons.favorite) : null,
-          label: Text(artist.name),
+          label: state.withNew.contains(artist.name)
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Text(artist.name),
+                    Badge(backgroundColor: context.colorScheme.primary),
+                  ],
+                )
+              : Text(artist.name),
+          tooltip: state.withNew.contains(artist.name) ? t.hasNew : null,
           onPressed: () => _ArtistSheet.show(
             context,
             name: artist.name,

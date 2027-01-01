@@ -516,7 +516,8 @@
       "following": "Following",
       "hide": "Don't show here",
       "hidden": "Hidden",
-      "add_hint": "Artist tag, e.g. from the details of a post"
+      "add_hint": "Artist tag, e.g. from the details of a post",
+      "has_new": "New posts since your last visit"
     }
   },
   "relations": {

@@ -6,6 +6,7 @@ import 'package:boorusphere/domain/provider.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/for_you/artist_feed.dart';
 import 'package:boorusphere/presentation/provider/for_you/for_you_feed.dart';
+import 'package:boorusphere/presentation/provider/for_you/for_you_target.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
 import 'package:boorusphere/presentation/provider/settings/server_setting_state.dart';
 import 'package:boorusphere/presentation/screens/for_you/artists_sheet.dart';
@@ -30,15 +31,8 @@ class ForYouPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final servers = ref.watch(serverStateProvider);
     final settingsRepo = ref.watch(settingsRepoProvider);
-    // '' goes with the current server
-    final choice = useState(settingsRepo.get(Setting.forYouServer, or: ''));
-    final isOfAll = choice.value == ForYouFeed.all;
-    final server = isOfAll
-        ? null
-        : servers.getById(
-            servers.findById(choice.value)?.id ?? session.serverId,
-          );
-    final target = server?.id ?? ForYouFeed.all;
+    final target = ref.watch(forYouTargetProvider(session.serverId));
+    final server = target == ForYouFeed.all ? null : servers.getById(target);
     final feed = ref.read(forYouFeedProvider(target).notifier);
     final artists = ref.read(artistFeedProvider(target).notifier);
     final loading = ref.watch(
@@ -75,10 +69,9 @@ class ForYouPage extends HookConsumerWidget {
             servers: servers,
             all: ForYouFeed.all,
             selected: target,
-            onSelected: (id) {
-              choice.value = id == session.serverId ? '' : id;
-              settingsRepo.put(Setting.forYouServer, choice.value);
-            },
+            onSelected: (id) => ref
+                .read(forYouServerProvider.notifier)
+                .choose(id == session.serverId ? '' : id),
           ),
           if (onArtists)
             IconButton(

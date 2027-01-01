@@ -514,7 +514,8 @@
       "following": "Du folgst",
       "hide": "Hier nicht zeigen",
       "hidden": "Ausgeblendet",
-      "add_hint": "Künstler-Tag, z. B. aus den Details eines Posts"
+      "add_hint": "Künstler-Tag, z. B. aus den Details eines Posts",
+      "has_new": "Neue Posts seit deinem letzten Besuch"
     }
   },
   "relations": {

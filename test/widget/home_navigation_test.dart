@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:boorusphere/data/repository/booru/entity/page_option.dart';
 import 'package:boorusphere/data/repository/booru/entity/post.dart';
+import 'package:boorusphere/data/repository/for_you_artists.dart';
+import 'package:boorusphere/data/repository/for_you_feedback.dart';
 import 'package:boorusphere/data/repository/saved_search.dart';
 import 'package:boorusphere/data/repository/search_history/entity/search_history.dart';
 import 'package:boorusphere/data/repository/server/entity/server.dart';
@@ -14,6 +16,7 @@ import 'package:boorusphere/domain/repository/env_repo.dart';
 import 'package:boorusphere/domain/repository/imageboards_repo.dart';
 import 'package:boorusphere/presentation/i18n/strings.g.dart';
 import 'package:boorusphere/presentation/provider/booru/suggestion_state.dart';
+import 'package:boorusphere/presentation/provider/monbooru_history.dart';
 import 'package:boorusphere/presentation/provider/saved_searches.dart';
 import 'package:boorusphere/presentation/provider/search_history_state.dart';
 import 'package:boorusphere/presentation/provider/server_data_state.dart';
@@ -27,6 +30,7 @@ import 'package:boorusphere/presentation/widgets/timeline/timeline.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -56,6 +60,8 @@ class _NoSavedSearches extends SavedSearches {
   @override
   List<SavedSearch> build() => const [];
 }
+
+class _Box extends Mock implements Box<String> {}
 
 class _AppState extends Mock implements AppStateRepo {}
 
@@ -93,6 +99,20 @@ class _Repo extends Fake implements ImageboardRepo {
 void main() {
   late AppRouter router;
   late FakeSettingsRepo settings;
+  late ForYouArtists artists;
+  late ForYouFeedback feedback;
+
+  // in memory: writes to files don't finish inside a widget test
+  setUpAll(() async {
+    Future<Box<T>> box<T>(String name) =>
+        Hive.openBox<T>(name, bytes: Uint8List(0));
+    artists = ForYouArtists(await box('choices'), await box('artists_seen'));
+    feedback = ForYouFeedback(
+      await box('tags'),
+      await box('hidden'),
+      await box('liked'),
+    );
+  });
 
   /// Lets animations run; the placeholders of pictures never end.
   Future<void> settle(WidgetTester tester) async {
@@ -108,6 +128,8 @@ void main() {
     await LocaleSettings.setLocale(AppLocale.en);
     final appState = _AppState();
     when(() => appState.version).thenReturn(AppVersion.zero);
+    final history = _Box();
+    when(() => history.values).thenReturn(const []);
     router = AppRouter();
     await tester.pumpWidget(
       ProviderScope(
@@ -123,6 +145,12 @@ void main() {
           savedSearchesProvider.overrideWith(_NoSavedSearches.new),
           monbooruHistoryIsEmptyProvider.overrideWithValue(true),
           serverPinsProvider.overrideWithValue(const {}),
+          monbooruHistoryStoreProvider.overrideWithValue(
+            MonbooruHistory(history),
+          ),
+          favoritePostRepoProvider.overrideWithValue(FakeFavoritesRepo()),
+          forYouArtistsStoreProvider.overrideWithValue(artists),
+          forYouFeedbackStoreProvider.overrideWithValue(feedback),
           imageboardRepoProvider.overrideWith((ref, _) => _Repo()),
         ],
         child: TranslationProvider(
@@ -176,6 +204,17 @@ void main() {
       TargetPlatform.android,
     }),
   );
+
+  testWidgets('the menu tells how many new posts artists have', (tester) async {
+    await artists.choose('someone', ArtistChoice.follow);
+    // of the five posts each search finds, two are new
+    await artists.markSeen('D', {'someone': 3});
+    addTearDown(() => artists.choose('someone', null));
+
+    await openApp(tester);
+    final tile = find.widgetWithText(ListTile, 'For you');
+    expect(find.descendant(of: tile, matching: find.text('2')), findsOneWidget);
+  });
 
   testWidgets('versions are one tile in searches if chosen', (tester) async {
     List<int> shown() => [
