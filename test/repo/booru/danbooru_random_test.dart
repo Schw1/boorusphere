@@ -103,7 +103,7 @@ void main() {
   test('if the draw times out it is sorted, without retries before', () async {
     final (found, server) = await load(
       (tags) => tags.contains('random:30') ? (500, 0) : (200, 5),
-      index: 1,
+      index: 2,
     );
     expect(found, 5);
     expect(server.tags, [
