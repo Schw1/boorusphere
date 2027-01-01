@@ -51,7 +51,9 @@ void main() {
 
     // other servers: a new sample
     await MonbooruLibrary.sample([_a], rating: BooruRating.all, fetch: fetch);
-    expect(asked.map((it) => (it.$1, it.$3)), [('A', 0), ('A', 1), ('A', 2)]);
+    expect(asked.map((it) => (it.$1, it.$3)), [
+      for (var n = 0; n < 6; n++) ('A', n),
+    ]);
   });
 
   test('no server reachable and no sample yet: nothing', () async {
